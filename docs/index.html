@@ -7743,7 +7743,7 @@ const SB2 = {
     s1: { lab: "◇巻き返しの単勝", cls: "ana", past: "2024〜26年 93頭・回収131%・的中16%（2019〜22年 150%）", cond: "4〜5番人気・1900〜2200m・前走で人気より4つ以上下の着順・1番人気の単勝3〜5倍" },
     s3: { lab: "◇大穴の好位複勝", cls: "tri", past: "2024〜26年 157頭・回収149%・的中8%（2019〜22年 133%）", cond: "10番人気以下（単勝73.5〜162.7倍）・好位の脚質・今回の馬体重が過去に3着以内だった時の平均より2.5〜6kg軽い" },
     s7: { lab: "◇距離短縮の3連複", cls: "chu", past: "2024〜26年 128レース・回収121%・的中21%（2019〜22年 154%）", cond: "2〜3番人気・前走より200m以上の距離短縮・近3走のスピードがレース内で下位3分の1・前の開催日の内外の偏りなし" },
-    s10: { lab: "◇重ねの単勝（検証中）", cls: "ana", past: "全部の年で答え合わせ 7年通算119%（1,039頭・中止馬の補正後 約115%）", cond: "過去7年で選んだ306条件のうち40個以上に当てはまる馬の単勝（6〜9番人気・10〜20倍が中心、約6割が障害レース）。週2〜3頭。発走前のオッズでの成績は確認中" }
+    s10: { lab: "◇重ねの単勝（検証中）", cls: "ana", past: "単勝：全部の年で答え合わせ 7年通算119%（1,039頭・中止馬の補正後 約115%）／馬単：749レース 172%（上位10件除き91%・的中4.4%）", cond: "過去7年で選んだ306条件のうち40個以上に当てはまる馬の単勝1,000円（6〜9番人気・10〜20倍が中心、約6割が障害レース）。そのレースで当てはまる数が最も多い馬には、馬単（その馬が1着→2着に1〜2番人気の2点・各500円）も足す。週に約3レース。発走前のオッズでの成績は確認中" }
   }
 };
 const sb2BwOf = v => { const m = String(v ?? "").match(/(\d{3})/); return m ? +m[1] : null; };
@@ -7784,7 +7784,10 @@ function sb2Race(r, entsPre){
             if (o.length === 4){ const T = []; for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) T.push({ type: "3連複", nums: [e.num, o[a].num, o[b].num].sort((x, y) => x - y), stake: 200 });
               out.push({ k: "s7", e, tickets: T, others: o.map(x => x.num) }); } } } }
     });
-    try { const cnt = sb10Count(r, ents, F); ents.forEach((e, i) => { if (cnt[i] >= SB10.RULE.k) out.push({ k: "s10", e, tickets: [{ type: "単勝", nums: [e.num], stake: 1000 }], cnt: cnt[i] }); }); } catch (err) { console.warn("[重ねの単勝]", r?.id, err); }
+    try { const cnt = sb10Count(r, ents, F), top = ents.map((e, i) => i).filter(i => cnt[i] >= SB10.RULE.k).sort((a, b) => cnt[b] - cnt[a] || (+ents[a].odds) - (+ents[b].odds))[0];
+      ents.forEach((e, i) => { if (cnt[i] < SB10.RULE.k) return; const T = [{ type: "単勝", nums: [e.num], stake: 1000 }]; let um = null;
+        if (i === top){ um = byPop.filter(x => +x.num !== +e.num).slice(0, 2).map(x => x.num); um.forEach(b => T.push({ type: "馬単", nums: [e.num, b], stake: 500 })); }   // 11/29：そのレースで重ねの数が最大の馬だけ、馬単（1着固定→1〜2番人気）を足す
+        out.push({ k: "s10", e, tickets: T, cnt: cnt[i], um }); }); } catch (err) { console.warn("[重ねの単勝]", r?.id, err); }
     return out;
   } catch (err) { console.warn("[勝負の買い方（新）]", r?.id, err); return []; }
 }
@@ -9776,7 +9779,7 @@ function darkText1018(ctx, f, maxLen = 110){
 // ===== 2025年の独立評価（research_prereg_2025.md の4仮説を、式も判定も変えずに1回だけ）=====
 //  ・使うモデルは凍結した学習済みモデル（2025年の記録を含まないことをサーバーで確認）。画面の予想に使うモデルは、終わったら元に戻す
 //  ・注目穴馬の選び方は pickDarkHorse と同じ手順（候補の並べ方をそのまま書き出すだけ。選定ルールは変えていない）
-const APP_BUILD = "20261129d";
+const APP_BUILD = "20261129e";
 // 10/31：PCのアプリが新しくなったら、画面を自動で読み込み直す（2分ごとに確認。一括計算などの処理中は待つ）
 // 11/1：スマホ（クラウド版）でも確認。新しい版を見つけたら、オフライン用の保存（サービスワーカーとキャッシュ）を消してから読み込み直す（古い画面が残り続けないように）。
 //  開いて5秒後に1回目を確認。画面の上（タイトルの横）に版を表示
@@ -10384,7 +10387,7 @@ function renderAllTab0(){
     const tk = TOPD.findIndex(t => t.id === x.id);
     return `<div class="rc${tk >= 0 ? " topdark" : ""}" data-rid="${r.id}">
       <div class="hd"><span class="vn">${esc(r.venue)}</span><span class="no">${r.no}R</span><span class="nm">${esc(r.name)}</span><span class="pt">${esc(r.postTime || "")}</span></div>
-      ${(() => { const B = sb2Race(r).map(x => `${SB2.R[x.k].lab} ${x.k === "s7" ? `3連複 軸${x.e.num}番−${x.others.join("・")} 6点` : `${x.tickets[0].type}${x.e.num}番`} ${x.tickets.reduce((a, t) => a + t.stake, 0).toLocaleString()}円`);   // 11/29：新しい勝負の買い方
+      ${(() => { const B = sb2Race(r).map(x => `${SB2.R[x.k].lab} ${x.k === "s7" ? `3連複 軸${x.e.num}番−${x.others.join("・")} 6点` : x.k === "s10" && x.um?.length ? `単勝${x.e.num}番＋馬単${x.e.num}→${x.um.join("・")}` : `${x.tickets[0].type}${x.e.num}番`} ${x.tickets.reduce((a, t) => a + t.stake, 0).toLocaleString()}円`);   // 11/29：新しい勝負の買い方
         return B.length ? `<div class="shoubu">🎯 勝負レース：${B.map(esc).join("／")}</div>` : ""; })()}
       ${tk >= 0 ? `<div class="topbadge">🏆 本日の最注目穴馬 第${tk + 1}位：${x.dark.num} ${esc(x.dark.name || "")}（${x.dark.pop || "?"}番人気・勝率${pct(x.dark.win)}%・3着内${pct(x.dark.top3)}%）</div>` : ""}
       <div class="cond">${r.surface}${r.distance}m・${x.field}頭・発走 ${esc(r.postTime || "")}・馬場「${esc(GJ(x.going))}」${r.goingAt ? `（${esc(r.goingAt.slice(11))}の発表${r.goingPrev && r.goingPrev !== r.going ? `・${esc(r.goingPrev)}から変更` : ""}）` : "想定"}${fromSaved ? "・保存済みの結果" : ""}</div>
@@ -10433,7 +10436,7 @@ function renderAllTab0(){
     ${(() => { // 2026-11-29：🎯 勝負の買い方（新・3つ）。旧ルール（偶然の可能性が高いもの）は外した。判定は sb2Race（今のオッズ）
       const fmt = e => `${e.num}番 ${esc(e.name || "")}（${e.pop}番人気・${e.odds}倍）`;
       const items = list.flatMap(r => sb2Race(r).map(x => { const R = SB2.R[x.k], yen = x.tickets.reduce((a, t) => a + t.stake, 0);
-        const buy = x.k === "s7" ? `3連複 軸 <b>${fmt(x.e)}</b> − 人気上位4頭 <b>${x.others.join("・")}</b> の6点（各200円）` : `${x.tickets[0].type} <b>${fmt(x.e)}</b>`;
+        const buy = x.k === "s7" ? `3連複 軸 <b>${fmt(x.e)}</b> − 人気上位4頭 <b>${x.others.join("・")}</b> の6点（各200円）` : x.k === "s10" && x.um?.length ? `単勝 <b>${fmt(x.e)}</b>（1,000円）＋ 馬単 1着 <b>${x.e.num}番</b> → 2着 <b>${x.um.join("・")}</b>（各500円）` : `${x.tickets[0].type} <b>${fmt(x.e)}</b>`;
         return { r, cls: R.cls, lab: R.lab, k: x.k, buy, yen }; })).sort((p, q) => String(p.r.postTime || "").localeCompare(String(q.r.postTime || "")));
       const rkTag = lab => { const R = Object.values(SB2.R).find(q => q.lab === lab); return R ? `<span class="sbrk">過去 ${R.past}</span>` : ""; };
       const tot = items.reduce((a, b) => a + b.yen, 0);
@@ -10444,7 +10447,7 @@ function renderAllTab0(){
         <p class="small">${Object.values(SB2.R).map(R => `<b>${R.lab}</b>：${R.cond}`).join("<br>")}</p>
         ${items.length ? `<div class="sbl-list">${items.map(i => `<div class="sbi ${i.cls}"><div class="sbh"><span class="sbt-t">${esc(i.r.postTime || "")}</span><b class="sbt-r">${esc(i.r.venue)}${i.r.no}R</b><span class="sbl ${i.cls}">${i.lab}</span><b class="sbt-y">${i.yen.toLocaleString()}円</b></div>${rkTag(i.lab)}<div class="sbb">${i.buy}</div></div>`).join("")}</div>`
           : `<p>今日は当てはまるレースがありません（全レースを計算すると出ます。オッズ更新で増えることがあります）。</p>`}
-        <p class="small">当たる回数は少なめです（巻き返しの単勝は6回に1回、大穴の好位複勝は12回に1回、距離短縮の3連複は5回に1回、重ねの単勝は13回に1回ほど）。連敗が続くことがあります。</p><p class="small"><b>◇重ねの単勝（検証中）</b>：全部の年を1年ずつ抜いて答え合わせした方法で、結果をでたらめに入れ替えたデータ（63〜91%）よりはっきり高い成績でした。ただし過去のデータは確定オッズで、発走前のオッズとはずれがあり、発走前のオッズでの成績はまだ少数（10〜11月 17頭1勝）です。120%は保証できません。金額は少なめに、記録を見ながら。</p></div>`; })()}
+        <p class="small">当たる回数は少なめです（巻き返しの単勝は6回に1回、大穴の好位複勝は12回に1回、距離短縮の3連複は5回に1回、重ねの単勝は11回に1回・馬単は23回に1回ほど。馬単は過去に104レース続けて外れたことがあります）。連敗が続くことがあります。</p><p class="small"><b>◇重ねの単勝（検証中）</b>：全部の年を1年ずつ抜いて答え合わせした方法で、結果をでたらめに入れ替えたデータ（63〜91%）よりはっきり高い成績でした。ただし過去のデータは確定オッズで、発走前のオッズとはずれがあり、発走前のオッズでの成績はまだ少数（10〜11月 17頭1勝）です。120%は保証できません。金額は少なめに、記録を見ながら。</p></div>`; })()}
     ${(() => { const L = list.filter(r => D4.get(r.id)), isF = r => D4.get(r.id).why.startsWith("埋め"), M = L.filter(r => !isF(r)), F = L.filter(isF), sum = A => A.reduce((a, r) => a + D4.get(r.id).tickets[0].stake, 0);
       const li = r => { const p = D4.get(r.id); return `<li>${esc(r.venue)}${r.no}R 馬連 <b>${p.tickets[0].nums.join("-")}</b> <b>${p.tickets[0].stake.toLocaleString()}円</b>${isF(r) ? "" : `（${esc(p.why)}）`}</li>`; };
       return `<div class="learnbox mainplan"><h3>◆メインの買い方（${L.length}レース・合計${sum(L).toLocaleString()}円）</h3>
