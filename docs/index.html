@@ -7871,7 +7871,10 @@ function sb2Pay(t, pay){ const k = t.type === "単勝" || t.type === "複勝" ? 
 //  推奨馬：この端末に固定した選出があればそれ、なければ発走前の最後のオッズで選び直したもの
 function dhPreOddsRace(r){
   const post = `${r.date} ${r.postTime || "23:59"}`;
-  return (r.entries || []).filter(e => !e.scratched).map(e => { const h = (e.oddsHist || []).filter(s => String(s.t).slice(0, 16) < post), s = h[h.length - 1]; return s ? { ...e, odds: s.o, pop: s.p } : { ...e }; });
+  // 2026-11-30（週次見直し・ユーザーの判断委任による）：発走直前の競走除外・取消の馬を除く（答え合わせ用。馬券は返還されるため）。
+  //  見分け方：発走前の最後のオッズが999以上（除外・取消で999.9になる）、または結果の着順が「除外」「取消」。予想・推奨の選び方は変えていない
+  const gone = new Set(((r.result && r.result.rows) || []).filter(x => /除外|取消/.test(String(x.pos ?? ""))).map(x => +x.num));
+  return (r.entries || []).filter(e => !e.scratched && !gone.has(+e.num)).map(e => { const h = (e.oddsHist || []).filter(s => String(s.t).slice(0, 16) < post), s = h[h.length - 1]; return s ? { ...e, odds: s.o, pop: s.p } : { ...e }; }).filter(e => !(+e.odds >= 999));
 }
 async function dhReviewRace(r){
   if (!r?.result?.pay || /新馬/.test(r.name || "")) return null;
