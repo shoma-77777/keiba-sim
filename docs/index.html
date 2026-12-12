@@ -5172,6 +5172,38 @@ function jointMarkScores(orders, N, stats){
   sel.forEach((i, k) => { sc[i] = 10 - k; });
   return sc;
 }
+// 2026-12-13（ユーザーの判断：補正を入れた方が回収率が上がるなら印を変える）：印（◎○▲・△・注目の並び）を
+//  「単勝オッズからの3着内の見込み（ハービル式）＋近3走の着順＋当日の内外の偏り」の順にする。
+//  係数は2019〜2026年10月4日の約23万頭で当てはめたもの。まだ使っていない2026-10-04〜12-12の491レース（発走前のオッズ）で、今の印（シミュの1着率の順）と比べて
+//  ◎○▲の3着内率 +3.5ポイント（95%幅 +1.7〜+5.4）・複勝回収 +5.6ポイント（+1.1〜+10.2）・単勝回収 +1.9ポイント（−9.0〜+12.1、差は不明）。◎だけの複勝回収は −0.8（差なし）。
+//  オッズが出る前はこれまでどおりシミュの1着率の順。勝負レース・固定ルールの買い方はシミュの順（simMarks）、WIN5は前の印の順（logicMarks）のままで変えていない
+function markScoreC(ctx){
+  try {
+    const f = ctx.field, r = ctx.race; if (!f?.length || !Engine.oddsReady(f)) return null;
+    const N = f.length, iv = f.map(e => e.odds > 1 ? 1 / e.odds : 0), s = iv.reduce((a, b) => a + b, 0); if (!(s > 0)) return null;
+    const p = iv.map(x => x / s), P = p.slice();
+    for (let j = 0; j < N; j++){ const dj = 1 - p[j]; if (!(dj > 0) || !(p[j] > 0)) continue;
+      for (let i = 0; i < N; i++) if (i !== j) P[i] += p[j] * p[i] / dj;
+      for (let k = 0; k < N; k++){ if (k === j) continue; const dk = 1 - p[j] - p[k]; if (!(dk > 0) || !(p[k] > 0)) continue; const w = p[j] * p[k] / dj;
+        for (let i = 0; i < N; i++) if (i !== j && i !== k) P[i] += w * p[i] / dk; } }
+    const rec = f.map(e => { const rs = (e.prof?.runs || []).filter(q => q.pos > 0 && q.field > 0 && (!r.date || !q.date || q.date < r.date)).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3);
+      return rs.length ? rs.reduce((a, q) => a + (q.pos - 1) / Math.max(q.field - 1, 1), 0) / rs.length : null; });
+    const rv = rec.filter(x => x != null), rm = rv.length ? rv.reduce((a, b) => a + b, 0) / rv.length : 0;
+    let si = 0, ci = 0, so = 0, co = 0;
+    Object.values((typeof DB !== "undefined" && DB.races) || {}).forEach(q => {
+      if (!q || q.date !== r.date || q.venue !== r.venue || q.surface !== r.surface || !(+q.no < +r.no)) return;
+      const o = q.result?.order, t = q.comboOdds?.["三連複"]; if (!o?.length || !t) return; const t3 = new Set(o.slice(0, 3).map(Number));
+      const acc = {}; let ss = 0; Object.entries(t).forEach(([k, v]) => { if (!(+v > 0)) return; const w = 1 / +v; ss += w; k.split("-").forEach(x => { acc[+x] = (acc[+x] || 0) + w; }); }); if (!(ss > 0)) return;
+      const ent = q.entries || [], nn = ent.length; ent.forEach(e => { const g = (+e.num - 1) / Math.max(nn - 1, 1), res = (t3.has(+e.num) ? 1 : 0) - (acc[+e.num] || 0) / ss;
+        if (g < 1 / 3){ si += res; ci++; } else if (g > 2 / 3){ so += res; co++; } }); });
+    const b = si / Math.max(ci, 1) - so / Math.max(co, 1), bc = r.surface === "芝" ? 0.3626 : r.surface === "ダ" ? 0.5114 : 0;
+    const nr = (r.entries || []).length || N;
+    return f.map((e, i) => { const h = Math.min(Math.max(P[i], 1e-4), 1 - 1e-4), lh = Math.log(h / (1 - h));
+      const rz = rec[i] == null ? 0 : (rec[i] - rm) / 0.2024, g = (+e.num - 1) / Math.max(nr - 1, 1);
+      const z = -0.1066 + 0.7703 * lh - 0.0348 * lh * lh + 0.0363 * rz + bc * b * (0.5 - g);
+      return 1 / (1 + Math.exp(-z)); });
+  } catch (err) { console.error(err); return null; }
+}
 function marksFor(sorted, isStar, sc){
   const m = sorted.map((_, k) => ["◎", "○", "▲"][k] || "");
   const t = sorted[2]; if (!t) return m;
@@ -5795,11 +5827,13 @@ async function runSim(silent, opt = {}){
     const mlKey = gTop + "|" + pTop, ml = matrix[mlKey];
     // 11/7 夜：馬連の同時確率で選ぶ方式（jointMarkScores）を2026年9〜11月の492レースで検証したところ、1着率の順より良くならなかった
     //  （◎○馬連の回収 55%→52%・4頭BOX 77%→70%・◎流し3点 69%→56%。流しは有意に悪化）ので、1着率の順に戻した。関数は残す
-    const vsc = ml ? ml.stats.map(s => s.win + 1e-6 * (1 / (1 + s.avgPos))) : mkp;
+    const vscOld = ml ? ml.stats.map(s => s.win + 1e-6 * (1 / (1 + s.avgPos))) : mkp;
+    // 12/13：オッズが出ていれば印は補正入りの3着内の見込みの順（markScoreC）。出ていなければこれまでどおり
+    const vsc = markScoreC(ctx) || vscOld;
     // 選んだ条件が12条件のどれかと同じなら、その条件の結果をそのまま使う（同じ条件なのに表と印が少しずれないように）
     if (pm && matrix[goingOf(r).slice(0, 1) + "|" + pm]){ const c0 = matrix[goingOf(r).slice(0, 1) + "|" + pm]; res.stats = c0.stats; res.orders = c0.orders; res.seedBase = c0.seedBase; }   // 11/15：再生・動画で同じ回を正しく再現できるよう seedBase も合わせる
     const selSc = null;
-    ST.sims[r.id] = { mlKey, runs: RUNS, ctx, res, matrix, avgAll, weighted, mkp, vsc, selSc, triTop, triMap: tri, replayCells, weightsInfo, cands, plans, planBasis, planRuns: planRes.runs, planRes, dark, seed, runNo, prevStats: prev?.res?.stats || null,
+    ST.sims[r.id] = { mlKey, runs: RUNS, ctx, res, matrix, avgAll, weighted, mkp, vsc, vscOld, selSc, triTop, triMap: tri, replayCells, weightsInfo, cands, plans, planBasis, planRuns: planRes.runs, planRes, dark, seed, runNo, prevStats: prev?.res?.stats || null,
       ms: performance.now() - t0, runPick: "best", going: ctx.race.going, pace: paceOf(r), cell: goingOf(r) + "|" + (pm || "mid") };
     ST.lastSims[r.id] = ST.sims[r.id];
   } catch (err) {
@@ -6915,7 +6949,7 @@ function moFill(r, x){
   try {
     const f = r.entries.map((e, i) => { const h = DB.horses?.[e.horseId]; const runs = (h?.runs || []).map(Engine.parseRun).filter(q => q.pos > 0 && q.field > 0 && (!r.date || !q.date || q.date < r.date)).sort((a, b) => b.date.localeCompare(a.date));
       return { num: e.num, odds: e.odds ?? null, i, prof: { runs } }; });
-    const w = x.marks.slice(0, 2).map(m => ({ num: m.num, i: f.findIndex(q => q.num === m.num) }));
+    const w = (x.logicMarks || x.marks).slice(0, 2).map(m => ({ num: m.num, i: f.findIndex(q => q.num === m.num) }));
     if (w.length === 2 && w.every(q => q.i >= 0)){ const mk = f.filter(q => q.odds > 1).sort((a, b) => a.odds - b.odds)[0];
       out = { ...x, ...moTickets(w, f, r), mktFav: x.mktFav ?? mk?.num ?? null, favOdds: x.favOdds ?? mk?.odds ?? null, moFilled: true }; }
   } catch (e) { console.error(e); }
@@ -6928,11 +6962,12 @@ function win5Default(list){ const c = list.filter(r => r.no >= 9 && r.no <= 11 &
 // WIN5（2026-10-18 作り直し）：全部1番人気は当たっても配当が安く予想の意味がないので、シミュの印（◎○▲）と注目穴馬を軸にする。
 //  各馬の「勝つ確率」は市場7：シミュ3の混合（acc）を目安に使い、選ぶ順番はシミュの印。固いレースは1頭、混戦ほど広げる
 function win5Probs(r, x){
-  const pOf = num => { const a = (x.acc || []).find(m => m.num === num); if (a) return a.win || 0; const m = (x.marks || []).find(m => m.num === num); return m ? m.win || 0 : 0; };
-  const L = (x.marks || []).slice(0, 3).map((m, k) => ({ num: m.num, name: m.name, mk: "◎○▲"[k], p: pOf(m.num), pop: m.pop, odds: m.odds }));
+  const XM = x.logicMarks || x.marks || [];   // 12/13：WIN5は前の印の順のまま
+  const pOf = num => { const a = (x.acc || []).find(m => m.num === num); if (a) return a.win || 0; const m = XM.find(m => m.num === num); return m ? m.win || 0 : 0; };
+  const L = XM.slice(0, 3).map((m, k) => ({ num: m.num, name: m.name, mk: "◎○▲"[k], p: pOf(m.num), pop: m.pop, odds: m.odds }));
   if (x.dark && !L.some(h => h.num === x.dark.num) && (x.dark.win || 0) >= 0.05) L.push({ num: x.dark.num, name: x.dark.name, mk: "穴", p: x.dark.win || 0, pop: x.dark.pop, odds: x.dark.odds });
   // 固さ：1番人気が◎で単勝2倍以下なら「固い」
-  const fav = (x.marks || [])[0]; const solid = fav && +fav.pop === 1 && fav.odds && fav.odds <= 2.0;
+  const fav = XM[0]; const solid = fav && +fav.pop === 1 && fav.odds && fav.odds <= 2.0;
   return Object.assign(L, { solid });
 }
 function win5Plans(legs){
@@ -8099,6 +8134,8 @@ function summarizeSim(r, sim){
   // 10/30：印（◎○▲・注目の並び）は「オッズ＋8年分で効いた要素」の順。勝負の買い方の条件は、作ったときと同じシミュの順（ws）で判定する
   const ws = sim.weighted.slice().sort((a, b) => b.win - a.win);
   const vsc = sim.vsc || sim.mkp; const w = vsc ? sim.weighted.slice().sort((a, b) => vsc[b.i] - vsc[a.i]) : ws;
+  // 12/13：前の印の順（シミュの1着率の順）。WIN5など印の順を使う買い方は、こちらのままにする
+  const vo = sim.vscOld || vsc; const wOld = vo ? sim.weighted.slice().sort((a, b) => vo[b.i] - vo[a.i]) : ws;
   const f = sim.ctx.field, PE = marketPe(f);
   const mk = s => ({ num: s.num, name: s.name, win: calWin(s.win, f[s.i].pop), winSim: s.win, top2: s.top2, top3: calT3(s.top3, f[s.i].pop), top3Sim: s.top3, pe: PE ? PE[s.i] : null, odds: f[s.i].odds ?? null, pop: f[s.i].pop ?? null, waku: f[s.i].waku ?? null, jockey: f[s.i].jockey || null, style: f[s.i].prof?.n > 0 ? (f[s.i].prof?.style || f[s.i].style || null) : null });   // 出走歴なしは脚質を出さない（10/25）
   const tri = sim.triTop[0];
@@ -8114,7 +8151,7 @@ function summarizeSim(r, sim){
   const moves = f.filter(x => x.popMove && (x.popMove.ratio >= 1.3 || x.popMove.ratio <= 1 / 1.3)).map(x => ({ num: x.num, name: x.name, ...x.popMove }));
   return { id: r.id, no: r.no, venue: r.venue, name: r.name, surface: r.surface, distance: r.distance, field: f.length, postTime: r.postTime || "",
     going: sim.going, runs: sim.runs, at: new Date().toISOString(),
-    marks: w.slice(0, 3).map(mk), simMarks: ws.slice(0, 3).map(mk),   // 10/31：simMarks＝シミュの順（メインの買い方の判定用。印を妙味重視にしても買い方は変えない）
+    marks: w.slice(0, 3).map(mk), simMarks: ws.slice(0, 3).map(mk), logicMarks: wOld.slice(0, 3).map(mk),   // 12/13：logicMarks＝前の印の順（WIN5・古い予想の固定ルールの判定用）   // 10/31：simMarks＝シミュの順（メインの買い方の判定用。印を妙味重視にしても買い方は変えない）
     subs: (() => { const dn = sim.dark?.f.num; const m = marksFor(w, dn != null ? s => s.num === dn : null, vsc); return w.map((x, k) => m[k] === "△" ? mk(x) : null).filter(Boolean); })(),
     // ◎○▲に入った5番人気以下（2頭以上なら画像は2頭版）
     // 14頭以上は△を5頭まで（画像用）
@@ -9782,7 +9819,7 @@ function darkText1018(ctx, f, maxLen = 110){
 // ===== 2025年の独立評価（research_prereg_2025.md の4仮説を、式も判定も変えずに1回だけ）=====
 //  ・使うモデルは凍結した学習済みモデル（2025年の記録を含まないことをサーバーで確認）。画面の予想に使うモデルは、終わったら元に戻す
 //  ・注目穴馬の選び方は pickDarkHorse と同じ手順（候補の並べ方をそのまま書き出すだけ。選定ルールは変えていない）
-const APP_BUILD = "20261129e";
+const APP_BUILD = "20261213a";
 // 10/31：PCのアプリが新しくなったら、画面を自動で読み込み直す（2分ごとに確認。一括計算などの処理中は待つ）
 // 11/1：スマホ（クラウド版）でも確認。新しい版を見つけたら、オフライン用の保存（サービスワーカーとキャッシュ）を消してから読み込み直す（古い画面が残り続けないように）。
 //  開いて5秒後に1回目を確認。画面の上（タイトルの横）に版を表示
