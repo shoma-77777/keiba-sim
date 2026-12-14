@@ -7485,55 +7485,145 @@ function dhScenario(P, h, r){
   if (fr >= 0.55) return `${pace}この馬は近5走の1コーナーで平均${pos}番手前後から運ぶ差し型${lr && lr <= 3 ? `で、上がりのベストはメンバー${lr}位` : ""}。${pW && pW.high >= 0.35 ? "先行勢が競り合って前が止まれば" : "前が少しでも苦しくなれば"}、直線で外から一気に差し込んでくる。`;
   return `${pace}この馬は近5走の1コーナーで平均${pos}番手前後の中団から運ぶタイプ。道中で脚をため、勝負どころで前との差を詰められれば、直線で3着争いに加わってくる。`;
 }
-// 推奨理由の本文（段落の配列）と、敗因として挙げられる要素
+// 2026-12-14（ユーザーの依頼「この馬強いと思わせる文章。的中した後に読み返して、確かに！と思える文章」）：推奨理由の本文を作り直し（textVer 7）。
+//  方針：記録から言えることだけを書く（ないラップや想像の展開は書かない）。①数字（AIの見込み・人気）→②見立て（この馬の強みを一言で）
+//  →③近走の中身（ペース・位置・上がり・着差・相手関係）→④今回の舞台との結びつき（直線の長さ・坂・距離）→⑤上積み→⑥結論。
+//  200mごとのラップはDBにないため、ペースは前半3F・後半3Fで表す。コースの直線の長さはJRAの公表値（おおよそ）
+const DH_COURSE = {   // [直線（内回り・または唯一）, 坂 0=平坦 1=小さな坂 2=坂 3=急坂, 外回りの直線]
+  "芝": { "札幌": [266, 0], "函館": [262, 0], "福島": [292, 1], "新潟": [359, 0, 659], "東京": [526, 2], "中山": [310, 3], "中京": [413, 2], "京都": [328, 0, 404], "阪神": [357, 2, 474], "小倉": [293, 0] },
+  "ダ": { "札幌": [264, 0], "函館": [260, 0], "福島": [296, 1], "新潟": [354, 0], "東京": [502, 2], "中山": [308, 3], "中京": [411, 2], "京都": [329, 0], "阪神": [353, 2], "小倉": [291, 0] } };
+const DH_OUTER = { "阪神": [1600, 1800, 2400, 2600], "京都": [1800, 2200, 2400, 3000, 3200], "新潟": [1600, 1800, 2000] };
+const DH_INNER = { "阪神": [1200, 1400, 2000, 2200, 3000], "京都": [1200, 2000], "新潟": [2200, 2400] };
+function dhCourse(venue, surf, dist){
+  const t = DH_COURSE[surf]?.[venue]; if (!t) return null;
+  const out = (DH_OUTER[venue] || []).includes(+dist), inn = (DH_INNER[venue] || []).includes(+dist);
+  const st = t[2] ? (out ? t[2] : inn ? t[0] : null) : t[0];
+  const slope = ["平坦", "ゴール前に小さな坂", "ゴール前に坂", "ゴール前に急坂"][t[1]];
+  return { st, slope, sl: t[1], outer: t[2] && out, inner: t[2] && inn };
+}
+// 1走ぶんの事実（文章の材料）
+// 「長岡京S（3勝クラス）」などをオープン扱いしないよう、勝クラスの表記を先に見る
+const dhGr = n => { n = String(n || ""); if (/3勝クラス|1600万/.test(n)) return 5; if (/2勝クラス|1000万/.test(n)) return 4; if (/1勝クラス|500万/.test(n)) return 3; return dhGrade(n); };
+function dhRunFacts(x, k, ctx){
+  const pos = +x.pos, n = +x.field || null, pop = x.popularity, mg = pos === 1 ? 0 : parseFloat(x.margin), l3 = parseFloat(x.last3f), wt = parseFloat(x.weight);
+  const pas = (String(x.passing || "").match(/\d+/g) || []).map(Number), c1 = pas[0] ?? null, c4 = pas.length > 1 ? pas[pas.length - 1] : null;
+  const pc = (String(x.pace || "").match(/[\d.]+/g) || []).map(Number), p1 = pc[0] ?? null, p2 = pc[1] ?? null, pd = p1 != null && p2 != null ? p1 - p2 : null;
+  const nm = dhRaceName(x.race), gr = dhGr(x.race), [yy, mm, dd0] = String(x.date).split("-").map(Number), d8 = `${yy !== +String(ctx.date).slice(0, 4) ? yy + "年" : ""}${mm}月${dd0}日`;
+  const L = dhIdx().get(x.raceId) || [], win = L.find(o => o.pos === 1 && o.h.name !== ctx.name)?.h?.name || null;
+  let l3rk = null; const RR = DB.races?.[x.raceId]; if (RR?.result?.rows && !isNaN(l3)){ const v = RR.result.rows.map(o => parseFloat(o.l3f)).filter(v => !isNaN(v)); if (v.length >= 5) l3rk = v.filter(v => v < l3).length + 1; }
+  const rel = c1 && n ? (c1 - 1) / Math.max(n - 1, 1) : null, rel4 = c4 && n ? (c4 - 1) / Math.max(n - 1, 1) : null;
+  const pace = pd == null ? null : pd >= 1.0 ? "slow" : pd <= -1.0 ? "fast" : "even";
+  const good = pos <= 3 || (!isNaN(mg) && mg <= 0.3);
+  const hold = rel != null && rel < 0.35 && good;                          // 前で運んで踏ん張った
+  const kick = l3rk != null && l3rk <= 3;                                   // 上がり上位
+  const close = rel4 != null && rel4 >= 0.45 && good && c4 - pos >= 2;      // 後ろから追い込んで好走
+  // 相手関係：このレースの相手（DBにいる馬）が、その後（今回より前に）勝ったか、同じ格以上で3着以内
+  let opp = null;
+  const later = o => (o.h.runs || []).filter(y => y.date > x.date && y.date < ctx.date && /^\d+$/.test(String(y.pos))).sort((a, b) => a.date < b.date ? -1 : 1);
+  const cand = L.filter(o => o.h.name !== ctx.name && !isNaN(o.pos));
+  for (const o of cand.filter(o => o.pos > pos).sort((a, b) => a.pos - b.pos)){   // 先着した相手（負かした馬）がその後勝った
+    const w = later(o).find(y => +y.pos === 1 && (dhGr(y.race) || 0) >= (gr || 0)); if (w){ opp = { kind: "beat", o, y: w }; break; } }
+  if (!opp) for (const o of cand.filter(o => o.pos < pos).sort((a, b) => a.pos - b.pos)){   // 先着された相手がその後重賞・オープンで好走
+    const w = later(o).find(y => +y.pos <= 3 && (dhGr(y.race) || 0) >= Math.max(6, gr || 0)); if (w){ opp = { kind: "lost", o, y: w }; break; } }
+  return { x, k, pos, n, pop, mg, l3, wt, c1, c4, p1, p2, pd, pace, nm, gr, d8, win, l3rk, rel, rel4, good, hold, kick, close, opp };
+}
+function dhRunText(F, ctx){
+  const { x, k, pos, n, pop, mg, l3, c1, c4, p1, p2, pace, nm, gr, d8, win, l3rk, rel, hold, kick, close, opp } = F, S = [];
+  S.push(`${DH_ORD[k]}は${d8}の${x.venue}${DH_SURF(x.surface)}${x.dist}m・${nm}で${pos}着（${n ? n + "頭立て" : ""}${pop ? `${pop}番人気` : ""}）。`);
+  const posPh = c1 == null ? "" : c1 === 1 ? "ハナを切って" : rel < 0.2 ? `${c1}番手の先行策で` : rel < 0.45 ? `好位${c1}番手から` : rel < 0.7 ? `中団${c1}番手から` : `後方${c1}番手から`;
+  const paceT = p1 != null && p2 != null ? (pace === "slow" ? `前半3F${p1.toFixed(1)}秒・後半3F${p2.toFixed(1)}秒と後半が速い上がり勝負` : pace === "fast" ? `前半3F${p1.toFixed(1)}秒・後半3F${p2.toFixed(1)}秒と前半から速く、最後は時計がかかる消耗戦` : `前半3F${p1.toFixed(1)}秒・後半3F${p2.toFixed(1)}秒の平均的な流れ`) : "";
+  const l3t = !isNaN(l3) ? `上がり${l3.toFixed(1)}秒${l3rk === 1 ? "（メンバー最速）" : l3rk && l3rk <= 3 ? `（メンバー${l3rk}位）` : ""}` : "", l3v = l3rk && l3rk <= 3 ? "を使い、" : "で、";
+  const mid = c1 != null && c4 != null && c1 - c4 >= 3 ? `勝負どころで${c4}番手まで押し上げ、` : "";
+  const res = pos === 1 ? `${l3t ? l3t + "で" : ""}勝ち切った` : `${l3t ? l3t + l3v : ""}${win ? `勝ち馬${win}と` : "勝ち馬と"}${isNaN(mg) ? "差がついた" : mg === 0 ? "タイム差なし" : `${mg.toFixed(1)}秒差`}`;
+  S.push(`${paceT ? paceT + "を、" : ""}${posPh ? posPh + "運び、" : ""}${mid}${res}。`.replace(/^を、/, ""));
+  // 中身の評価（記録から言えることだけ）
+  const ev = [];
+  if (hold && pace === "fast") ev.push("前に厳しい流れを前で受けて踏ん張っており、着順以上に中身が濃い");
+  else if (hold && pace === "slow" && kick) ev.push("前で運びながら上がりも上位にまとめていて、位置を取れて最後も脚を使える");
+  else if (hold) ev.push(pos === 1 ? "前で運んで最後まで脚を使い続け、押し切った" : "前で運んで最後まで大きくは下がらなかった");
+  if (close && pace === "slow") ev.push("前が残りやすい流れを後ろから追い上げたもので、展開が向けばもっと際どかった");
+  else if (close) ev.push(`4角${c4}番手から${c4 - pos}頭を抜いており、末脚の確かさは見せている`);
+  if (!hold && !close && pos > 3 && l3rk && l3rk <= 2) ev.push(`上がりは${l3rk === 1 ? "メンバー最速" : "メンバー2位"}で、負けたのは位置取りの差`);
+  if (pos > 1 && !isNaN(mg) && mg <= 0.3 && !ev.length) ev.push("勝ち馬とはわずかな差で、着順ほど負けていない");
+  if (gr && ctx.cl && gr > ctx.cl && pos > 1 && mg <= 1.0) ev.push("今回より格上の相手と戦っての結果");
+  if (pos >= 6 && !isNaN(mg) && mg >= 1.5 && !ev.length) ev.push("この一戦は見せ場がなかった");
+  if (pos <= 3 && gr >= 6) ev.push(`${gr >= 7 ? "重賞" : "オープン"}で${pos === 1 ? "勝ち切った" : "馬券圏内に入った"}実績は大きい`);
+  if (ev.length) S.push(ev.slice(0, 2).join("。") + "。");
+  if (opp){ const y = opp.y, on = opp.o.h.name;
+    S.push(opp.kind === "beat" ? `このとき${opp.o.pos}着だった${on}は、その後${dhRaceName(y.race)}を勝利。後に勝ち上がる相手に${pos === 1 ? "勝っている" : "先着している"}点は、相手関係からも評価できる。`
+      : `このレースで${opp.o.pos === 1 ? "勝った" : opp.o.pos + "着の"}${on}は、その後${dhRaceName(y.race)}で${y.pos}着。強い相手と戦っての${pos}着だった。`); }
+  return S.join("");
+}
 function dhStory(P, h, r, k0){
-  const e = h.e, f = h.f, hh = P.horseOf(e) || {}, raw = dhRawRuns(hh, P.race.date); let N = P.N || P.all.length; const surf = P.race.surface, venue = P.race.venue, dist = P.race.distance;
+  const e = h.e, f = h.f, hh = P.horseOf(e) || {}, raw = dhRawRuns(hh, P.race.date); let N = P.N || P.all.length; const surf = P.race.surface, venue = P.race.venue, dist = +P.race.distance;
   const rk = key => { const v = f[key]; if (v == null || isNaN(v)) return null; const vs = P.all.map(o => o.f[key]).filter(x => x != null && !isNaN(x)); return vs.filter(x => x > v).length + 1; };
-  const ctx = { name: e.name, date: P.race.date, cl: dhGrade(P.race.name), wt: e.weight }, paras = [], ex = new Set(), B = dhBase();
+  const ctx = { name: e.name, date: P.race.date, cl: dhGr(P.race.name), wt: e.weight }, paras = [], ex = new Set(), B = dhBase();
   const isS = !!k0?.strong && k0?.pm != null, aiT = isS ? `AIの総合評価（実力とオッズを合わせた3着以内の見込み）は全${k0?.field ?? N}頭中${k0?.rankAll}位` : null;
   const p3v = k0?.p3u ?? h.p3u ?? k0?.p3 ?? h.p3, rkAll = k0?.rankAll ?? P.rankAll, pop = k0?.pop ?? e.pop, odds = k0?.odds ?? e.odds, pb = dhPopBase(pop);
   if (k0?.field) N = k0.field;
-  // ① 書き出し：人気とAIの評価のずれ。11/29：総合のAIでは「オッズから見た見込み」と比べる
+  // ① 数字（見出しと同じ数字。dhConsistent で確かめる）
   const ratio = pb ? p3v / pb : null, oddsT = odds ? `（単勝${odds}倍）` : "";
   if (isS){ const pmv = k0.pm, dv = (p3v - pmv) * 100;
-    paras.push(`${N}頭立ての${pop}番人気${oddsT}。${aiT}。オッズから見た3着以内の見込みは${(pmv * 100).toFixed(1)}%だが、AIは${(p3v * 100).toFixed(1)}%と見ていて、オッズより${dv.toFixed(1)}ポイント強い。6番人気以降でオッズより強いと見た馬の中で、3着以内の見込みが一番高い馬だ。`); }
-  else {
-  if (ratio && ratio >= 1.1) paras.push(`${N}頭立ての${pop}番人気${oddsT}だが、${aiT || `穴馬AI（オッズを見ない評価）では全${N}頭中${rkAll}位`}。過去、${pop}番人気の馬が3着以内に入ったのは${(pb * 100).toFixed(1)}%で、オッズとシミュも合わせた総合の見込みでは、この馬の3着以内は${(p3v * 100).toFixed(1)}%。人気から見た期待の${ratio.toFixed(1)}倍にあたる。`);
-  else if (pb) paras.push(`${N}頭立ての${pop}番人気${oddsT}。${aiT || `穴馬AI（オッズを見ない評価）では全${N}頭中${rkAll}位`}で、オッズとシミュも合わせた総合の3着以内の見込みは${(p3v * 100).toFixed(1)}%（${pop}番人気の馬の過去の平均は${(pb * 100).toFixed(1)}%）。${isS ? "穴馬AIは、オッズの形も材料に使う強化版（11/29〜）。" : "穴馬の候補（単勝10倍以上または6番人気以下）の中では、AIがいちばん高く評価した馬だ。"}`);
-  else paras.push(`${N}頭立ての伏兵${oddsT}。${aiT || `穴馬AI（オッズを見ない評価）では全${N}頭中${rkAll}位`}で、オッズとシミュも合わせた総合の3着以内の見込みは${(p3v * 100).toFixed(1)}%。`);
-  }
+    paras.push(`${N}頭立ての${pop}番人気${oddsT}。${aiT}。オッズから見た3着以内の見込みは${(pmv * 100).toFixed(1)}%だが、AIは${(p3v * 100).toFixed(1)}%と見ていて、オッズより${dv.toFixed(1)}ポイント強い。`); }
+  else if (ratio && ratio >= 1.1) paras.push(`${N}頭立ての${pop}番人気${oddsT}だが、穴馬AI（オッズを見ない評価）では全${N}頭中${rkAll}位。${pop}番人気の馬が3着以内に入ったのは過去${(pb * 100).toFixed(1)}%で、この馬の3着以内の見込みは${(p3v * 100).toFixed(1)}%。人気から見た期待の${ratio.toFixed(1)}倍にあたる。`);
+  else if (pb) paras.push(`${N}頭立ての${pop}番人気${oddsT}。穴馬AI（オッズを見ない評価）では全${N}頭中${rkAll}位で、3着以内の見込みは${(p3v * 100).toFixed(1)}%（${pop}番人気の馬の過去の平均は${(pb * 100).toFixed(1)}%）。`);
+  else paras.push(`${N}頭立ての伏兵${oddsT}。穴馬AI（オッズを見ない評価）では全${N}頭中${rkAll}位で、3着以内の見込みは${(p3v * 100).toFixed(1)}%。`);
   if (!raw.length) return { paras, ex: [], scen: dhScenario(P, h, r) };
-  // ② 近走（3走、4走前は好走時のみ）
-  let shown = 0; raw.slice(0, 4).forEach((x, k) => { if (k === 3 && !(+x.pos <= 3)) return; const o = dhRunPara(x, k, ctx); o.ex.forEach(t => ex.add(t)); paras.push(o.text); shown = k + 1; });
-  // ③ これまでの実績（プラスになるものだけ）
-  const older = raw.slice(Math.max(3, shown)).filter(x => +x.pos <= 3 && (dhGrade(x.race) || 0) >= 4).slice(0, 3);
-  const same = raw.filter(x => x.venue === venue && x.surface === surf && +x.dist === +dist), sameS = raw.filter(x => x.surface === surf), t3s = A => A.filter(x => +x.pos <= 3).length;
-  const p2 = [];
-  if (older.length){ const top = Math.max(...older.map(x => dhGrade(x.race) || 0)); p2.push(`過去には${older.map(x => `${dhRaceName(x.race)}${x.pos}着`).join("、")}と、${top >= 7 ? "重賞" : top >= 6 ? "オープン" : "特別戦"}でも上位争いをしてきた`); }
-  if (same.length && t3s(same)) p2.push(`今回と同じ${venue}${DH_SURF(surf)}${dist}mは${same.length}戦して3着以内${t3s(same)}回と、舞台適性は証明済み`);
-  else if (sameS.length >= 2 && t3s(sameS) / sameS.length >= 0.3) p2.push(`${DH_SURF(surf)}では${sameS.length}戦して3着以内${t3s(sameS)}回（${dhPct(t3s(sameS) / sameS.length)}）`);
-  const tw = parseFloat(e.weight); if (!isNaN(tw) && tw >= 57){ const hv = raw.filter(x => parseFloat(x.weight) >= tw - 0.5); if (hv.length >= 2 && t3s(hv) / hv.length >= 0.4) p2.push(`今回と同じ${tw}kg以上の斤量では${hv.length}戦して3着以内${t3s(hv)}回。重い斤量でも走れることは証明済みだ`); }
-  if (p2.length) paras.push(p2.join("。") + "。");
-  // ④ 今回の上積み材料（平均より上のものだけを、平均と比べて書く）
-  const p4 = [], dd = f["休養日数"];
-  if (f["叩き2戦目"]) p4.push(`今回は休み明けを一度使われての2戦目（前走から${dd}日）。実戦を一度挟んだ上積みが見込める`);
-  const tr = e.training; if (tr?.grade && /^[SA]/.test(tr.grade)) p4.push(`調教の評価は${tr.grade}${tr.comment ? `（${tr.comment}）` : ""}と上々`);
+  // 材料を集める
+  const R3 = raw.slice(0, 3).map((x, k) => dhRunFacts(x, k, ctx));
+  const sr = rk("近5走スピード最高"), lr = rk("近5走上がり指数最高"), fr = f["近5走 前半位置平均"];
+  const same = raw.filter(x => x.venue === venue && x.surface === surf && +x.dist === +dist), t3s = A => A.filter(x => +x.pos <= 3).length;
+  const sameD = raw.filter(x => x.surface === surf && Math.abs(+x.dist - dist) <= 100);
+  const S = {};   // 強み → 重み
+  const isFront = fr != null && !isNaN(fr) && fr < 0.45;
+  if (isFront && (R3.some(F => F.hold && F.pace !== "slow") || R3.filter(F => F.hold).length >= 2)) S["持続"] = 3;
+  if (R3.filter(F => F.kick || F.close).length >= 2 || (lr && lr <= 2)) S["末脚"] = 3; else if (lr && lr <= 3) S["末脚"] = 2;
+  if (sr && sr <= Math.max(2, Math.ceil(N / 5))) S["時計"] = 3 + (pop && pop - sr >= 4 ? 1 : 0); else if (sr && sr <= Math.ceil(N / 3)) S["時計"] = 1.5;
+  if (R3.some(F => F.opp)) S["相手"] = 2.5;
+  if (R3.length >= 3 && R3.every(F => F.good || (!isNaN(F.mg) && F.mg <= 0.6))) S["安定"] = 2;
+  if (same.length && t3s(same)) S["舞台"] = 2 + t3s(same) * 0.3;
+  const top = Object.entries(S).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 2);
+  const W = { "持続": "前で運んで長く脚を使える持続力", "末脚": `${lr && lr <= 3 ? `上がりのベストがメンバー${lr}位の` : "最後に確実に使える"}末脚`, "時計": `走破タイム（スピード指数）のベストがメンバー${sr}位という速さ`, "相手": "後に勝ち上がる相手と互角以上に戦ってきた中身", "安定": "大きく負けない安定感", "舞台": `今回と同じ${venue}${DH_SURF(surf)}${dist}mでの実績（${same.length}戦${t3s(same)}回3着以内）` };
+  // ② 見立て（一言）
+  if (top.length) paras.push(`${pop ? `${pop}番人気と注目度は低いが、` : ""}${top.map(t => W[t]).join("と、")}は、このメンバーに入っても上位。人気ほどの力差はないと見る。`);
+  // ③ 近走の中身（3走。4走前は省く）
+  R3.forEach(F => paras.push(dhRunText(F, ctx)));
+  // 共通点（同じ形で結果を出しているか）
+  const holdN = R3.filter(F => F.hold).length, kickN = R3.filter(F => F.kick).length, paces = new Set(R3.filter(F => F.hold || F.kick || F.good).map(F => F.pace).filter(Boolean));
+  if (holdN >= 2 && paces.size >= 2) paras.push("上がり勝負でも、前半から速い流れでも、前で運んで結果を出している。展開に左右されにくいのは強みだ。");
+  else if (kickN >= 2) paras.push(`近3走のうち${kickN}走で上がりメンバー3位以内。どんな流れでも最後は確実に脚を使ってくる。`);
+  // ④ 今回の舞台との結びつき
+  const C = dhCourse(venue, surf, dist), p4 = [];
+  if (C){ const stT = C.st ? `最後の直線は約${C.st}m${C.outer ? "（外回り）" : C.inner ? "（内回り）" : ""}` : "";
+    const front = fr != null && !isNaN(fr) && fr < 0.4, back = fr != null && !isNaN(fr) && fr >= 0.55;
+    let fit = "";
+    if (front && (C.sl >= 2 || (C.st && C.st < 330))) fit = `${C.sl >= 2 ? "坂を上ってからもう一度踏ん張る" : "直線が短く前が残りやすい"}舞台で、前で運んで粘るこの馬の形が合う`;
+    else if (front) fit = "前でリズムよく運べれば、そのまま押し切る形が狙える";
+    else if (back && C.st && C.st >= 400) fit = "直線が長く、末脚を存分に生かせる舞台";
+    else if (back) fit = "直線が短いぶん、勝負どころで早めに動けるかが鍵";
+    else fit = "中団で脚をためて、直線で前との差を詰める形になる";
+    p4.push(`今回の${venue}${DH_SURF(surf)}${dist}mは、${[stT, C.slope].filter(Boolean).join("で、")}。${fit}`); }
+  if (same.length && t3s(same) && !top.includes("舞台")) p4.push(`同じ${venue}${DH_SURF(surf)}${dist}mは${same.length}戦して3着以内${t3s(same)}回`);
+  const last = raw[0]; if (last && Math.abs(+last.dist - dist) >= 200 && last.surface === surf){ const okD = sameD.filter(x => +x.pos <= 3);
+    p4.push(`距離は前走の${last.dist}mから${dist}mへ${+last.dist < dist ? "延長" : "短縮"}${okD.length ? `。${dist}m前後では${sameD.length}戦して3着以内${okD.length}回と結果を出している` : ""}`); }
+  if (last && last.surface !== surf) p4.push(`前走の${DH_SURF(last.surface)}から${DH_SURF(surf)}に替わる${t3s(raw.filter(x => x.surface === surf)) ? `（${DH_SURF(surf)}では3着以内${t3s(raw.filter(x => x.surface === surf))}回）` : ""}`);
+  if (p4.length) paras.push(p4.join("。") + "。");
+  // ⑤ 上積み（平均より上のものだけ）
+  const p5 = [], dd = f["休養日数"];
+  if (f["叩き2戦目"]) p5.push(`休み明けを一度使われての2戦目（前走から${dd}日）で上積みが見込める`);
+  const tr = e.training; if (tr?.grade && /^[SA]/.test(tr.grade)) p5.push(`調教の評価は${tr.grade}${tr.comment ? `（${tr.comment}）` : ""}`);
   const jkRuns = raw.slice(0, 10).filter(x => dhJkEq(x.jockey, e.jockey)), jkName = (jkRuns[0]?.jockey || String(e.jockey || "").replace(/[▲△☆◇★]/g, "")) + "騎手", lastJk = raw[0] && dhJkEq(raw[0].jockey, e.jockey);
   const jv = f["騎手 同競馬場3着内率"], jb = B.jv[venue];
-  if (jkRuns.length >= 2 && !lastJk && t3s(jkRuns) / jkRuns.length >= 0.4) p4.push(`鞍上は${jkName}に戻る。このコンビは${jkRuns.length}戦して3着以内${t3s(jkRuns)}回と好相性`);
-  if (!isNaN(jv) && jb && jv / jb >= 1.15) p4.push(`${jkName}の${venue}での3着内率は${dhPct(jv)}で、全騎手平均の${dhPct(jb)}を大きく上回る（${dhTimes(jv, jb)}）`);
-  const tv = f["調教師3着内率"]; if (!isNaN(tv) && B.tr && tv / B.tr >= 1.2) p4.push(`${e.trainer || ""}厩舎の3着内率は${dhPct(tv)}と、全厩舎平均の${dhPct(B.tr)}を上回る`);
-  const sv = f["父 同芝ダ3着内率"], sb = B.ss[surf]; if (hh.sire && !isNaN(sv) && sb && sv / sb >= 1.15) p4.push(`父${hh.sire}の産駒は${DH_SURF(surf)}で3着内率${dhPct(sv)}と、${DH_SURF(surf)}の種牡馬平均${dhPct(sb)}より高い`);
-  const sr = rk("近5走スピード最高"), lr = rk("近5走上がり指数最高");
-  if (sr && sr <= Math.max(3, Math.round(N / 4))) p4.push(`近5走の走破タイムのベストはメンバー${sr}位。${pop && pop > sr ? `${pop}番人気という評価に比べ、時計の比較では明らかに上位にいる` : "時計の比較では上位"}`);
-  if (lr && lr <= 3) p4.push(`上がりのベストもメンバー${lr}位と、末脚は${lr === 1 ? "このメンバーで一番" : "メンバー屈指"}`);
-  if (f["クラス変化"] < 0) p4.push("前走から降級し、相手は楽になる");
-  if (f["距離変化"] && Math.abs(f["距離変化"]) >= 200 && (h.c3G?.["距離"] || 0) > 0.01) p4.push(`${f["距離変化"] > 0 ? "距離延長" : "距離短縮"}（${raw[0].dist}m→${dist}m）もAIはプラスと判断している`);
-  if (N <= 10) p4.push(`${N}頭立ての少頭数で、穴馬でも3着以内に届きやすい`);
-  if (p4.length) paras.push(p4.join("。") + "。");
-  // ⑤ 結論
-  const exs = [...ex].slice(0, 3), strong = [...new Set((h.bul || []).map(b => DH_NOUN[b.key]).filter(Boolean))].slice(0, 3);
-  paras.push(`${exs.length ? `近走の敗戦には${exs.join("・")}という明確な理由があり、能力そのものが落ちた内容ではない。` : ""}${strong.length ? `${strong.join("、")}を総合すれば、${ratio && ratio >= 1.1 && pop ? pop + "番人気は過小評価と言える。" : "人気以上に走れる下地はある。"}` : ""}${ratio && ratio >= 1.1 ? "人気の盲点になっている今回こそ、狙いたい一頭だ。" : "穴で一考したい一頭だ。"}`);
+  if (jkRuns.length >= 2 && !lastJk && t3s(jkRuns) / jkRuns.length >= 0.4) p5.push(`鞍上は${jkName}に戻る（このコンビは${jkRuns.length}戦して3着以内${t3s(jkRuns)}回）`);
+  else if (!isNaN(jv) && jb && jv / jb >= 1.15) p5.push(`${jkName}の${venue}での3着内率は${dhPct(jv)}（全騎手平均${dhPct(jb)}）`);
+  if (f["クラス変化"] < 0) p5.push("前走から降級し、相手は楽になる");
+  if (N <= 10) p5.push(`${N}頭立ての少頭数で、3着以内に届きやすい`);
+  if (p5.length) paras.push(p5.slice(0, 3).join("。") + "。");
+  // ⑥ 結論
+  R3.forEach(F => { if (F.close && F.pace === "slow") ex.add("展開"); if (!F.hold && !F.close && F.pos > 3 && F.l3rk && F.l3rk <= 2) ex.add("位置取り"); if (F.gr && ctx.cl && F.gr > ctx.cl && F.pos > 1) ex.add("相手関係"); });
+  const exs = [...ex].slice(0, 3);
+  const key = top.length ? top.map(t => ({ "持続": "前で長く脚を使える持続力", "末脚": "確かな末脚", "時計": "時計の速さ", "相手": "相手関係", "安定": "安定感", "舞台": "舞台実績" }[t])).join("と") : "近走の内容";
+  paras.push(`${exs.length ? `近走の負けには${exs.join("・")}という理由があり、力負けではない。` : ""}${key}を評価して、穴の本命に推す。`);
   return { paras, ex: exs, scen: dhScenario(P, h, r) };
 }
 // プラスに働いた要素（箇条書き・10個以内）。key は結論の文で使う短い名前
@@ -7591,7 +7681,7 @@ function dhMakeK(P, h, r, rank, base){
   const sim = ST.sims?.[r.id]; let eng = null;
   if (sim?.weighted){ const ws = sim.weighted.slice().sort((a, b) => b.top3 - a.top3); const q = ws.findIndex(w => +sim.ctx.field[w.i]?.num === +h.e.num); if (q >= 0) eng = { rank: q + 1, top3: ws[q].top3 }; }
   return { id: r.id, made: new Date().toISOString(), num: h.e.num, waku: h.e.waku, name: h.e.name, jockey: h.e.jockey, pop: k0.pop, odds: k0.odds, oddsAt: r.oddsAsOf || null,
-    p3: k0.p3, p3u: k0.p3u ?? null, pm: k0.pm ?? null, strong: !!k0.strong, p1: h.p1, nCand: k0.nCand ?? P.cands.length, rankAll: k0.rankAll, field: k0.field, eng, story: st.paras, scen: st.scen || null, bullets: h.bul.map(b => b.s), keys: h.bul.map(b => b.key), textVer: k0.strong ? 6 : 4,
+    p3: k0.p3, p3u: k0.p3u ?? null, pm: k0.pm ?? null, strong: !!k0.strong, p1: h.p1, nCand: k0.nCand ?? P.cands.length, rankAll: k0.rankAll, field: k0.field, eng, story: st.paras, scen: st.scen || null, bullets: h.bul.map(b => b.s), keys: h.bul.map(b => b.key), textVer: k0.strong ? 6 : 7,
     model: DH.M.ver, asof: DH.M.asof, afterPost: raceStart(r) <= new Date(), ...(base ? { made: base.made, p1: base.p1 ?? h.p1, afterPost: base.afterPost, oddsAt: base.oddsAt, eng: base.eng ?? eng } : {}) };
 }
 // 選出：穴馬候補の中でAIの見込みが一番高い馬。加えて、全頭の中でAI評価3位以内に入った候補も推奨する（11/9〜。過去の検証で2頭目以降も3着以内25.0%）
@@ -7718,7 +7808,7 @@ async function showDarkImage(id){
   const list = [k, ...(k.extras || [])];
   for (let i = 0; i < list.length; i++){
     let q = list[i];
-    if (!(q.textVer >= 4) || !dhConsistent(q)){ try { const q2 = await dhPickRace(r, q.num, q); if (!q2.none) q = { ...q, p3u: q.p3u ?? q2.p3u ?? null, story: q2.story, scen: q2.scen, bullets: q2.bullets, keys: q2.keys, textVer: q.strong ? 5 : 4 }; } catch (e) { console.warn(e); } }
+    if (!(q.textVer >= 4) || (!q.strong && !(q.textVer >= 7)) || !dhConsistent(q)){ try { const q2 = await dhPickRace(r, q.num, q); if (!q2.none) q = { ...q, p3u: q.p3u ?? q2.p3u ?? null, story: q2.story, scen: q2.scen, bullets: q2.bullets, keys: q2.keys, textVer: q.strong ? 5 : 7 }; } catch (e) { console.warn(e); } }
     if (!dhConsistent(q)){ toast("数字の整合が取れないため画像を作りませんでした"); console.error("[穴馬] 数字の不一致", q); return; }
     list[i] = q;
   }
