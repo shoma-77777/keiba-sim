@@ -7057,6 +7057,18 @@ async function raceImage(r, x){
   const rr = (x0, y0, w, h, rad, fill, stroke, lw = 2) => { g.beginPath(); g.roundRect(x0, y0, w, h, rad); if (fill){ g.fillStyle = fill; g.fill(); } if (stroke){ g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } };
   const wrap = (t, x0, y0, maxW, lh, sz, col) => { font(sz); g.fillStyle = col; g.textAlign = "left"; let line = "", y = y0; for (const ch of String(t)){ if (g.measureText(line + ch).width > maxW){ g.fillText(line, x0, y); line = ch; y += lh; } else line += ch; } if (line) g.fillText(line, x0, y); return y; };
   const P = v => v == null ? "—" : (v * 100).toFixed(1) + "%";
+  // 12/20（ユーザーの判断）：画像の印（◎○▲・△）と数字は、レース画面の「選択条件の結果」（指定した馬場・ペースで計算した結果）と同じにする。
+  //  並びはその条件での1着率の順、△・☆の付け方も同じ表と同じ（marksFor）。計算がまだ無いときは、これまでどおり全体の印
+  let COND = null;
+  try { const SM = ST.sims?.[r.id], f = SM?.ctx?.field;
+    if (SM?.res?.stats?.length && f){
+      const st = SM.res.stats.slice().sort((a, b) => (b.win - a.win) || (a.avgPos - b.avgPos));
+      const lab = marksFor(st, x.dark ? s => +f[s.i]?.num === +x.dark.num : null, undefined);
+      const row = s => { const e = f[s.i]; return { num: e.num, name: e.name, win: s.win, top2: s.top2, top3: s.top3, odds: e.odds ?? null, pop: e.pop ?? null, waku: e.waku ?? null, jockey: e.jockey || null, style: e.prof?.n > 0 ? (e.prof.style || e.style || null) : null }; };
+      const subs = st.filter((q, k) => lab[k] === "△").map(row);
+      COND = { marks: st.slice(0, 3).map(row), subs, going: SM.ctx.race?.going, pace: SM.pace, runs: SM.res.runs };
+      x = { ...x, marks: COND.marks, subs, subs5: subs };
+    } } catch (e) { console.warn("[画像] 選択条件の結果", e); COND = null; }
   // 背景：芝のストライプ
   const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#0d2a16"); bg.addColorStop(0.45, "#0a1f10"); bg.addColorStop(1, "#06120a"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.save(); g.globalAlpha = 0.07; for (let i = 0; i < 14; i++){ g.fillStyle = i % 2 ? "#4caf50" : "#2e7d32"; g.fillRect(0, 300 + i * 26, W, 13); } g.restore();
@@ -7168,11 +7180,12 @@ async function raceImage(r, x){
   const check = (x0, yy, t, col) => { font(22); rr(x0, yy - 28, 34, 34, 6, "#fff"); g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(x0 + 7, yy - 11); g.lineTo(x0 + 15, yy - 3); g.lineTo(x0 + 28, yy - 21); g.stroke(); txt(t, x0 + 46, yy, 22, "#fff", { max: 400 }); };
   const pts = [];
   // 12/19：馬場予想×展開予想で全条件を加重した予想着順（レース画面の「最も可能性が高い結果」と同じ）を先頭に
-  const FC = x.fc || (() => { const sm = ST.sims?.[r.id]; if (!sm?.weighted || !sm.ctx?.field) return null; const f = sm.ctx.field; return { o: sm.weighted.slice().sort((a, b) => a.avgPos - b.avgPos).slice(0, 5).map(q => +f[q.i].num), g: sm.weightsInfo?.gW || null }; })();
+  if (COND) pts.push(`馬場「${GJ(COND.going)}」・ペース「${PACE_LABEL[COND.pace] || "自然発生"}」で計算した印`);
+  const FC = COND ? null : x.fc || (() => { const sm = ST.sims?.[r.id]; if (!sm?.weighted || !sm.ctx?.field) return null; const f = sm.ctx.field; return { o: sm.weighted.slice().sort((a, b) => a.avgPos - b.avgPos).slice(0, 5).map(q => +f[q.i].num), g: sm.weightsInfo?.gW || null }; })();
   if (FC?.o?.length >= 3) pts.push(`馬場×展開の予想着順 ${FC.o.slice(0, 3).join("→")}`);
   if (x.pace) pts.push(`${PACE_JA[x.pace.best]}ペース想定（スロー${Math.round(x.pace.slow * 100)}%・ハイ${Math.round(x.pace.high * 100)}%）`);
   const gwT = FC?.g ? Object.entries(FC.g).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${GJ(k)}${Math.round(v * 100)}%`).join("・") : "";
-  if (gwT) pts.push(`馬場予想 ${gwT}`); else if (x.going) pts.push(`馬場「${GJ(x.going)}」想定`);
+  if (!COND){ if (gwT) pts.push(`馬場予想 ${gwT}`); else if (x.going) pts.push(`馬場「${GJ(x.going)}」想定`); }
   if (x.pace) pts.push(`前に行きたい馬${x.pace.front}頭`);
   const ft = x.mktFav != null ? favTrust(x.favOdds, x.favFlags) : null; if (ft) pts.push(`1番人気の信頼度「${ft.lb}」（3着内${Math.round(ft.top3)}%）`);
   const hints = []; const m0 = x.marks?.[0], m1 = x.marks?.[1], m2 = x.marks?.[2];
@@ -8124,6 +8137,7 @@ const ROW_VER_OLD = "20261107f";   // 10/24：エンジン修正＋穴馬の3着
 async function showRaceImage(id){
   const r0 = DB.races[id]; let row0 = BATCH.rows[id] || BATCH.saved[r0?.date]?.rows?.find(q => q.id === id);
   if (r0?.entries?.length && row0?.rv !== ROW_VER){ toast("最新の考え方で計算し直しています…"); try { await runSim(true, { id, runs: BATCH_RUNS }); } catch (e) {} }
+  else if (r0?.entries?.length && !ST.sims?.[id]){ toast("計算しています…"); try { await runSim(true, { id, runs: BATCH_RUNS }); } catch (e) {} }   // 12/20：画像の印は「選択条件の結果」から作るので、計算が無ければ先に計算
   const r = DB.races[id]; const x = moFill(r, BATCH.rows[id] || BATCH.saved[r?.date]?.rows?.find(q => q.id === id)); if (!r || !x?.marks?.length){ toast("先にこのレースを計算してください"); return; }
   toast("画像を作っています…"); const url = await raceImage(r, x);
   let m = $("#imgModal"); if (!m){ m = document.createElement("div"); m.id = "imgModal"; m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px"; document.body.appendChild(m); m.onclick = e => { if (e.target === m) m.remove(); }; }
@@ -9933,7 +9947,7 @@ function darkText1018(ctx, f, maxLen = 110){
 // ===== 2025年の独立評価（research_prereg_2025.md の4仮説を、式も判定も変えずに1回だけ）=====
 //  ・使うモデルは凍結した学習済みモデル（2025年の記録を含まないことをサーバーで確認）。画面の予想に使うモデルは、終わったら元に戻す
 //  ・注目穴馬の選び方は pickDarkHorse と同じ手順（候補の並べ方をそのまま書き出すだけ。選定ルールは変えていない）
-const APP_BUILD = "20261220a";
+const APP_BUILD = "20261220b";
 // 10/31：PCのアプリが新しくなったら、画面を自動で読み込み直す（2分ごとに確認。一括計算などの処理中は待つ）
 // 11/1：スマホ（クラウド版）でも確認。新しい版を見つけたら、オフライン用の保存（サービスワーカーとキャッシュ）を消してから読み込み直す（古い画面が残り続けないように）。
 //  開いて5秒後に1回目を確認。画面の上（タイトルの横）に版を表示
