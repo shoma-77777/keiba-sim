@@ -7073,15 +7073,30 @@ async function raceImage(r, x){
   const pace = x.pace ? `${PACE_JA[x.pace.best]}ペース想定` : "";
   txt(`${r.surface}${r.distance}m｜${pace}｜${x.field}頭`, 46, 244, 30, "#e8e8e8");
   // 注目穴馬
-  const d = x.dark; let y = 270;
-  const DS = darkSet(x);
+  let d = x.dark; let y = 270;
+  let DS = darkSet(x);
+  // 12/19（ユーザーの判断）：穴馬AIの推奨馬が全頭の中でAI評価3位以内なら、画像の注目穴馬に入れ、買い目のヒントでその馬を軸にする。
+  //  穴馬AIの画像と同じ馬・同じ数字（固定済みならその内容、3着以内は「総合」）を使う
+  let AI = null;
+  try { let k = dhLockGet(r.id); if (!k || k.none || k.num == null) k = await dhPickRace(r);
+    if (k && !k.none && k.num != null && k.rankAll != null && k.rankAll <= 3){
+      const sm = ST.sims?.[r.id], sf = sm?.ctx?.field, s = sm?.weighted?.find(q => +sf?.[q.i]?.num === +k.num), fe = s ? sf[s.i] : (r.entries || []).find(e => +e.num === +k.num);
+      const b0 = (k.bullets || [])[0] || "", k3 = k.p3u ?? k.p3 ?? null, mk0 = (x.marks || []).slice(0, 3).findIndex(m => +m.num === +k.num);
+      AI = { num: +k.num, name: k.name || fe?.name, waku: k.waku ?? fe?.waku, jockey: k.jockey || fe?.jockey, pop: k.pop ?? fe?.pop, odds: k.odds ?? fe?.odds, win: s ? s.win : (k.p1 ?? null), top2: s ? s.top2 : null, top3: k3 ?? (s ? s.top3 : null), pe: k3,
+        style: fe?.prof?.n > 0 ? (fe.prof.style || null) : null, ana: [`AI評価${k.rankAll}位`], rankAll: k.rankAll, isAI: true, mk: mk0 >= 0 ? mk0 : null,
+        why: [`穴馬AIの評価は全${k.field || x.field}頭中${k.rankAll}位（${k.pop ?? "?"}番人気）。${b0}`] };
+      const same = DS.find(h => +h.num === AI.num);
+      if (same){ same.ana = [AI.ana[0], ...(same.ana || [])]; if (d && +d.num === AI.num) d = { ...d, ana: same.ana }; }
+      else if (!DS.length){ d = AI; DS = [AI]; }
+      else DS = [AI, ...DS].slice(0, 2);
+    } } catch (e) { console.warn("[画像] 穴馬AI", e); }
   rr(24, y, W - 48, 520, 18, "rgba(0,0,0,0.45)", "rgba(242,201,76,0.35)");
   rr(44, y + 18, 8, 50, 4, "#f2c94c"); txt("注目穴馬", 66, y + 60, 44, "#f2c94c", { f: FD, w: "normal" });
   // 2026-10-25：自信度（5段階）のバッジを右上に（1頭版のとき）
   { const tt = DS.length >= 2 ? null : darkTier(tierP(x, d), d?.pop); if (tt){ const tc = tt.n >= 3 ? "#1a1206" : "#fff", segs = [["自信度 ", tc, 1], ["★".repeat(tt.n), tc, 1], ["★".repeat(5 - tt.n), tc, 0.28], [" " + tt.label, tc, 1]];
       font(30, "bold"); const ws = segs.map(q => g.measureText(q[0]).width), lw = ws.reduce((a, b) => a + b, 0) + 40; rr(W - 44 - lw, y + 22, lw, 50, 25, tt.col);
       let xx = W - 44 - lw + 20; segs.forEach((q, k) => { g.globalAlpha = q[2]; txt(q[0], xx, y + 58, 30, q[1]); xx += ws[k]; }); g.globalAlpha = 1; } }
-  if (DS.length >= 2 || d?.conf){ const lbl = DS.length >= 2 ? (DS.every(h => h.mk != null) ? `◎○▲に入った穴馬 ${DS.length}頭` : `注目穴馬と${DS.filter(h => h.mk != null).map(h => MARKS[h.mk]).join("")}の穴馬`) : "◎○▲に入った穴馬"; font(22); const lw = g.measureText(lbl).width + 28; rr(300, y + 28, lw, 38, 19, "rgba(242,201,76,0.15)", "#f2c94c", 1.5); txt(lbl, 300 + lw / 2, y + 55, 22, "#f2c94c", { al: "center" }); }
+  if (DS.length >= 2 || d?.conf){ const lbl = DS.length >= 2 ? (DS.every(h => h.mk != null) ? `◎○▲に入った穴馬 ${DS.length}頭` : (DS.some(h => h.mk != null) ? `注目穴馬と${DS.filter(h => h.mk != null).map(h => MARKS[h.mk]).join("")}の穴馬` : `注目穴馬 ${DS.length}頭`)) : "◎○▲に入った穴馬"; font(22); const lw = g.measureText(lbl).width + 28; rr(300, y + 28, lw, 38, 19, "rgba(242,201,76,0.15)", "#f2c94c", 1.5); txt(lbl, 300 + lw / 2, y + 55, 22, "#f2c94c", { al: "center" }); }
   g.strokeStyle = "rgba(242,201,76,0.4)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(44, y + 82); g.lineTo(W - 44, y + 82); g.stroke();
   if (DS.length >= 2){
     // 2頭版：左右に並べる
@@ -7151,13 +7166,20 @@ async function raceImage(r, x){
   const head = (x0, t, col) => { rr(x0, y + 22, 8, 40, 4, col); txt(t, x0 + 20, y + 56, 32, "#fff", { f: FD, w: "normal" }); g.strokeStyle = col; g.globalAlpha = 0.5; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0, y + 74); g.lineTo(x0 + 430, y + 74); g.stroke(); g.globalAlpha = 1; };
   head(44, "レースのポイント", "#e53935"); head(550, "買い目のヒント", "#4f8ef7");
   const check = (x0, yy, t, col) => { font(22); rr(x0, yy - 28, 34, 34, 6, "#fff"); g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(x0 + 7, yy - 11); g.lineTo(x0 + 15, yy - 3); g.lineTo(x0 + 28, yy - 21); g.stroke(); txt(t, x0 + 46, yy, 22, "#fff", { max: 400 }); };
-  const pts = []; if (x.pace) pts.push(`${PACE_JA[x.pace.best]}ペース想定（スロー${Math.round(x.pace.slow * 100)}%・ハイ${Math.round(x.pace.high * 100)}%）`, `前に行きたい馬${x.pace.front}頭`);
+  const pts = [];
+  // 12/19：馬場予想×展開予想で全条件を加重した予想着順（レース画面の「最も可能性が高い結果」と同じ）を先頭に
+  const FC = x.fc || (() => { const sm = ST.sims?.[r.id]; if (!sm?.weighted || !sm.ctx?.field) return null; const f = sm.ctx.field; return { o: sm.weighted.slice().sort((a, b) => a.avgPos - b.avgPos).slice(0, 5).map(q => +f[q.i].num), g: sm.weightsInfo?.gW || null }; })();
+  if (FC?.o?.length >= 3) pts.push(`馬場×展開の予想着順 ${FC.o.slice(0, 3).join("→")}`);
+  if (x.pace) pts.push(`${PACE_JA[x.pace.best]}ペース想定（スロー${Math.round(x.pace.slow * 100)}%・ハイ${Math.round(x.pace.high * 100)}%）`);
+  const gwT = FC?.g ? Object.entries(FC.g).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${GJ(k)}${Math.round(v * 100)}%`).join("・") : "";
+  if (gwT) pts.push(`馬場予想 ${gwT}`); else if (x.going) pts.push(`馬場「${GJ(x.going)}」想定`);
+  if (x.pace) pts.push(`前に行きたい馬${x.pace.front}頭`);
   const ft = x.mktFav != null ? favTrust(x.favOdds, x.favFlags) : null; if (ft) pts.push(`1番人気の信頼度「${ft.lb}」（3着内${Math.round(ft.top3)}%）`);
-  if (x.going) pts.push(`馬場「${GJ(x.going)}」想定`);
   const hints = []; const m0 = x.marks?.[0], m1 = x.marks?.[1], m2 = x.marks?.[2];
-  if (m0) hints.push(`本命は${m0.num}（1着率${P(m0.win)}）`); if (m1 && m2) hints.push(`相手は${m1.num}・${m2.num}`); if (DS.length >= 2) hints.push(`穴なら${DS.map(h => h.num).join("・")}（${DS.map(h => h.pop + "番人気").join("・")}）`); else if (d) hints.push(`穴なら${d.num}（${d.pop || "?"}番人気）`);
+  if (m0) hints.push(`本命は${m0.num}（1着率${P(m0.win)}）`); if (m1 && m2) hints.push(`相手は${m1.num}・${m2.num}`); if (AI) hints.push(`穴軸は${AI.num}（AI評価${AI.rankAll}位）→◎○▲へ`); else if (DS.length >= 2) hints.push(`穴なら${DS.map(h => h.num).join("・")}（${DS.map(h => h.pop + "番人気").join("・")}）`); else if (d) hints.push(`穴なら${d.num}（${d.pop || "?"}番人気）`);
   if (x.mo9?.length) hints.push(`★★馬連${x.mo9[0].nums.join("-")}（道悪の言い訳）`); else if (x.mo5?.length) hints.push(`★馬連${x.mo5[0].nums.join("-")}（本命ルール）`);
-  pts.slice(0, 4).forEach((t, k) => check(48, y + 106 + k * 42, t, "#c62828")); hints.slice(0, 4).forEach((t, k) => check(554, y + 106 + k * 42, t, "#1e5bc6"));
+  const nL = Math.max(1, Math.min(4, Math.floor((bh - 80) / 42)));   // 12/19：枠からはみ出さない行数だけ
+  pts.slice(0, nL).forEach((t, k) => check(48, y + 106 + k * 42, t, "#c62828")); hints.slice(0, nL).forEach((t, k) => check(554, y + 106 + k * 42, t, "#1e5bc6"));
   txt("※シミュレーションによる予想です。馬券は余裕資金の範囲で。", W / 2, H - 10, 18, "rgba(255,255,255,0.6)", { al: "center", w: "normal" });
   return c.toDataURL("image/png");
 }
@@ -8097,7 +8119,8 @@ function dhReviewPanel(){
   return `<div class="learnbox"><h3>穴馬の答え合わせ（毎日の見直し）</h3><div id="dhRev">${dhReviewHtml()}</div></div>`;
 }
 
-const ROW_VER = "20261107f";   // 10/24：エンジン修正＋穴馬の3着内率の表示補正＋注目穴馬の選び方（5〜8番人気・市場×シミュ）＋画像の推奨理由のはみ出し修正
+const ROW_VER = "20261219a";   // 12/19：画像に「馬場×展開の予想着順」と穴馬AI（AI評価3位以内）を載せるため、古い計算なら作り直す
+const ROW_VER_OLD = "20261107f";   // 10/24：エンジン修正＋穴馬の3着内率の表示補正＋注目穴馬の選び方（5〜8番人気・市場×シミュ）＋画像の推奨理由のはみ出し修正
 async function showRaceImage(id){
   const r0 = DB.races[id]; let row0 = BATCH.rows[id] || BATCH.saved[r0?.date]?.rows?.find(q => q.id === id);
   if (r0?.entries?.length && row0?.rv !== ROW_VER){ toast("最新の考え方で計算し直しています…"); try { await runSim(true, { id, runs: BATCH_RUNS }); } catch (e) {} }
@@ -8268,6 +8291,7 @@ function summarizeSim(r, sim){
     // 検証中（10/15）：混戦の穴＝7番人気以下なのに単勝10倍以下。過去5年88頭で3着内42%・複勝回収126%（頭数が少なく確定ではない）
     konsen: f.filter(h => +h.pop >= 7 && h.odds > 1 && h.odds <= 10).map(h => ({ num: h.num, name: h.name, pop: +h.pop, odds: h.odds })),
     rv: ROW_VER,
+    fc: (() => { try { const f = sim.ctx.field, o = sim.weighted.slice().sort((a, b) => a.avgPos - b.avgPos).slice(0, 5).map(s => +f[s.i].num), t = sim.triTop?.[0]; return { o, t: t ? { n: t.idx.map(i => +f[i].num), p: t.p } : null, g: sim.weightsInfo?.gW || null, pw: sim.weightsInfo?.pW || null }; } catch (e) { return null; } })(),   // 12/19：馬場予想×展開予想で全条件を加重した予想着順（レース画面の「最も可能性が高い結果」と同じ。画像に載せる）
     // 2026-10-24：◇複勝ルール（検証中・10/25から記録）：5番人気以下で「複勝オッズ下限÷単勝オッズ」0.28以上かつシミュの3着内率30%以上の馬の複勝を1,000円ずつ。
     //  過去の約1万2,900レース（確定オッズ）：905頭・的中35%・複勝回収104%（2021-22年103%・2024-26年104%、年別 107/98/89/108/106%）。約20通りの条件を試して選んだもの。発走前のオッズでは未確認
     // 2026-10-26：◇AI穴複勝（検証中）：5番人気以下で、AI穴補正の3着内の見込み20%以上・見込み×複勝オッズ下限1.0以上の複勝 1,000円ずつ。
@@ -9909,7 +9933,7 @@ function darkText1018(ctx, f, maxLen = 110){
 // ===== 2025年の独立評価（research_prereg_2025.md の4仮説を、式も判定も変えずに1回だけ）=====
 //  ・使うモデルは凍結した学習済みモデル（2025年の記録を含まないことをサーバーで確認）。画面の予想に使うモデルは、終わったら元に戻す
 //  ・注目穴馬の選び方は pickDarkHorse と同じ手順（候補の並べ方をそのまま書き出すだけ。選定ルールは変えていない）
-const APP_BUILD = "20261213a";
+const APP_BUILD = "20261220a";
 // 10/31：PCのアプリが新しくなったら、画面を自動で読み込み直す（2分ごとに確認。一括計算などの処理中は待つ）
 // 11/1：スマホ（クラウド版）でも確認。新しい版を見つけたら、オフライン用の保存（サービスワーカーとキャッシュ）を消してから読み込み直す（古い画面が残り続けないように）。
 //  開いて5秒後に1回目を確認。画面の上（タイトルの横）に版を表示
