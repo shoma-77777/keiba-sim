@@ -1,43 +1,3 @@
-2026-12-11 23:25:58 阪神10R 赤穂特別 10頭・オッズnetkeiba
-2026-12-11 23:26:08 阪神11R リゲルS(L) 16頭・オッズnetkeiba
-2026-12-11 23:26:19 阪神12R 3歳以上2勝クラス 9頭・オッズnetkeiba
-2026-12-11 23:26:31 中京1R 2歳未勝利 14頭・オッズnetkeiba
-2026-12-11 23:26:42 中京2R 3歳以上1勝クラス 13頭・オッズnetkeiba
-2026-12-11 23:26:53 中京3R 3歳以上1勝クラス 11頭・オッズnetkeiba
-2026-12-11 23:27:04 中京4R 2歳未勝利 16頭・オッズnetkeiba
-2026-12-11 23:27:15 中京5R 2歳新馬 11頭・オッズnetkeiba
-2026-12-11 23:27:25 中京6R 3歳以上1勝クラス 12頭・オッズnetkeiba
-2026-12-11 23:27:37 中京7R 3歳以上1勝クラス 18頭・オッズnetkeiba
-2026-12-11 23:27:48 中京8R つわぶき賞 7頭・オッズnetkeiba
-2026-12-11 23:27:59 中京9R 3歳以上1勝クラス 11頭・オッズnetkeiba
-2026-12-11 23:28:09 中京10R 一宮特別 13頭・オッズnetkeiba
-2026-12-11 23:28:20 中京11R 中日新聞杯(GIII) 18頭・オッズnetkeiba
-2026-12-11 23:28:31 中京12R 3歳以上1勝クラス 16頭・オッズnetkeiba
-2026-12-11 23:29:47 25/481頭
-2026-12-11 23:31:01 50/481頭
-2026-12-11 23:32:49 75/481頭
-2026-12-11 23:34:40 100/481頭
-2026-12-11 23:35:58 125/481頭
-2026-12-11 23:37:18 150/481頭
-2026-12-11 23:38:34 175/481頭
-2026-12-11 23:39:50 200/481頭
-2026-12-11 23:40:58 225/481頭
-2026-12-11 23:43:17 250/481頭
-2026-12-11 23:44:29 275/481頭
-2026-12-11 23:45:44 300/481頭
-2026-12-11 23:47:01 325/481頭
-2026-12-11 23:48:14 350/481頭
-2026-12-11 23:49:20 375/481頭
-2026-12-11 23:50:58 400/481頭
-2026-12-11 23:52:10 425/481頭
-2026-12-11 23:53:22 450/481頭
-2026-12-11 23:54:30 475/481頭
-2026-12-11 23:54:56 完了：36レース・481頭（重複除き481頭）を登録しました
-2026-12-11 23:55:00 東スポの陣営コメントを集めます（2026-12-12 の重賞 1レース）
-2026-12-12 14:12:48 オッズが取れていない10レースを取り直します（20261213）
-2026-12-12 14:12:48 クッション値は取得できませんでした（平均値を使います）: HTTPSConnectionPool(host='www.jra.go.jp', port=443): Max retries exceeded with url: /keiba/baba/_data_cushion.html (Caused by NameResolutionError("HTTPSConnection(host='www.jra.go.jp', port=443): Failed to resolve 'www.jra.go.jp' ([Errno 11001] getaddrinfo failed)"))
-2026-12-12 14:12:48 オッズ取得できず 中山9R: netkeiba: HTTPSConnectionPool(host='race.netkeiba.com', port=443): Max retries exceeded with url: /api/api_get_jra_odds.html?pid=api_get_jra_odds&input=UTF-8&output=json&race_id=202606050409&type=1&action=update&sort=odds&compress=0 (Caused by NameResolutionError("HTTPSConnection(host='race.netkeiba.com', port=443): Failed to resolve 'race.netkeiba.com' ([Errno 11001] getaddrinfo failed)")) / Yahoo!競馬: HTTPSConnectionPool(host='sports.yahoo.co.jp', port=443): Max retries exceeded with url: /keiba/race/odds/tfw/2606050409 (Caused by NameResolutionError("HTTPSConnection(host='sports.yahoo.co.jp', port=443): Failed to resolve 'sports.yahoo.co.jp' ([Errno 11001] getaddrinfo failed)"))
-2026-12-12 14:12:48 オッズ取得できず 中山10R: netkeiba: HTTPSConnectionPool(host='race.netkeiba.com', port=443): Max retries exceeded with url: /api/api_get_jra_odds.html?pid=api_get_jra_odds&input=UTF-8&output=json&race_id=202606050410&type=1&action=update&sort=odds&compress=0 (Caused by NameResolutionError("HTTPSConnection(host='race.netkeiba.com', port=443): Failed to resolve 'race.netkeiba.com' ([Errno 11001] getaddrinfo failed)")) / Yahoo!競馬: HTTPSConnectionPool(host='sports.yahoo.co.jp', port=443): Max retries exceeded with url: /keiba/race/odds/tfw/2606050410 (Caused by NameResolutionError("HTTPSConnection(host='sports.yahoo.co.jp', port=443): Failed to resolve 'sports.yahoo.co.jp' ([Errno 11001] getaddrinfo failed)"))
 2026-12-12 14:12:48 オッズ取得できず 中山11R: netkeiba: HTTPSConnectionPool(host='race.netkeiba.com', port=443): Max retries exceeded with url: /api/api_get_jra_odds.html?pid=api_get_jra_odds&input=UTF-8&output=json&race_id=202606050411&type=1&action=update&sort=odds&compress=0 (Caused by NameResolutionError("HTTPSConnection(host='race.netkeiba.com', port=443): Failed to resolve 'race.netkeiba.com' ([Errno 11001] getaddrinfo failed)")) / Yahoo!競馬: HTTPSConnectionPool(host='sports.yahoo.co.jp', port=443): Max retries exceeded with url: /keiba/race/odds/tfw/2606050411 (Caused by NameResolutionError("HTTPSConnection(host='sports.yahoo.co.jp', port=443): Failed to resolve 'sports.yahoo.co.jp' ([Errno 11001] getaddrinfo failed)"))
 2026-12-12 14:12:48 オッズ取得できず 阪神9R: netkeiba: HTTPSConnectionPool(host='race.netkeiba.com', port=443): Max retries exceeded with url: /api/api_get_jra_odds.html?pid=api_get_jra_odds&input=UTF-8&output=json&race_id=202609050409&type=1&action=update&sort=odds&compress=0 (Caused by NameResolutionError("HTTPSConnection(host='race.netkeiba.com', port=443): Failed to resolve 'race.netkeiba.com' ([Errno 11001] getaddrinfo failed)")) / Yahoo!競馬: HTTPSConnectionPool(host='sports.yahoo.co.jp', port=443): Max retries exceeded with url: /keiba/race/odds/tfw/2609050409 (Caused by NameResolutionError("HTTPSConnection(host='sports.yahoo.co.jp', port=443): Failed to resolve 'sports.yahoo.co.jp' ([Errno 11001] getaddrinfo failed)"))
 2026-12-12 14:12:48 エラー: netkeiba に接続できませんでした。PCのネット接続を確認して、少し時間をおいて再実行してください（RuntimeError）
@@ -298,3 +258,43 @@
 2026-12-20 19:26:40 レース結果を取得しました（31/31レース）
 2026-12-20 22:50:04 レース結果を取得しました（31/31レース）
 2026-12-20 23:46:48 レース結果を取得しました（31/31レース）
+2026-12-25 21:59:31 24レース見つかりました
+2026-12-25 21:59:42 中山1R 2歳未勝利 16頭・オッズnetkeiba
+2026-12-25 21:59:55 中山2R 2歳未勝利 16頭・オッズnetkeiba
+2026-12-25 22:00:07 中山3R 2歳未勝利 16頭・オッズnetkeiba
+2026-12-25 22:00:19 中山4R 2歳未勝利 18頭・オッズnetkeiba
+2026-12-25 22:00:31 中山5R 2歳新馬 16頭・オッズnetkeiba
+2026-12-25 22:00:43 中山6R 2歳新馬 16頭・オッズnetkeiba
+2026-12-25 22:00:56 中山7R 3歳以上1勝クラス 18頭・オッズnetkeiba
+2026-12-25 22:01:09 中山8R 3歳以上1勝クラス 16頭・オッズnetkeiba
+2026-12-25 22:01:21 中山9R ベストウィッシュC 16頭・オッズnetkeiba
+2026-12-25 22:01:34 中山10R 中山大障害(OP) 10頭・オッズnetkeiba
+2026-12-25 22:01:46 中山11R ホープフルS(GI) 17頭・オッズnetkeiba
+2026-12-25 22:01:58 中山12R グレイトフルS 16頭・オッズnetkeiba
+2026-12-25 22:02:11 阪神1R 2歳未勝利 16頭・オッズnetkeiba
+2026-12-25 22:02:25 阪神2R 2歳未勝利 18頭・オッズnetkeiba
+2026-12-25 22:02:38 阪神3R 2歳未勝利 14頭・オッズnetkeiba
+2026-12-25 22:02:50 阪神4R 2歳未勝利 18頭・オッズnetkeiba
+2026-12-25 22:03:03 阪神5R 2歳新馬 11頭・オッズnetkeiba
+2026-12-25 22:03:16 阪神6R 2歳新馬 15頭・オッズnetkeiba
+2026-12-25 22:03:28 阪神7R 3歳以上2勝クラス 14頭・オッズnetkeiba
+2026-12-25 22:03:40 阪神8R 万両賞 7頭・オッズnetkeiba
+2026-12-25 22:03:53 阪神9R 3歳以上2勝クラス 16頭・オッズnetkeiba
+2026-12-25 22:04:04 阪神10R 摩耶S 12頭・オッズnetkeiba
+2026-12-25 22:04:16 阪神11R 阪神C(GII) 14頭・オッズnetkeiba
+2026-12-25 22:04:28 阪神12R 3歳以上1勝クラス 17頭・オッズnetkeiba
+2026-12-25 22:06:23 25/363頭
+2026-12-25 22:08:15 50/363頭
+2026-12-25 22:10:15 75/363頭
+2026-12-25 22:12:16 100/363頭
+2026-12-25 22:14:15 125/363頭
+2026-12-25 22:16:15 150/363頭
+2026-12-25 22:18:09 175/363頭
+2026-12-25 22:20:09 200/363頭
+2026-12-25 22:21:59 225/363頭
+2026-12-25 22:23:55 250/363頭
+2026-12-25 22:25:55 275/363頭
+2026-12-25 22:27:48 300/363頭
+2026-12-25 22:29:43 325/363頭
+2026-12-25 22:31:38 350/363頭
+2026-12-25 22:33:20 完了：24レース・363頭（重複除き363頭）を登録しました
