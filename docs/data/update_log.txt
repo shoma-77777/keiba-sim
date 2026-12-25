@@ -1,5 +1,3 @@
-2026-12-12 14:12:48 オッズ取得できず 中山11R: netkeiba: HTTPSConnectionPool(host='race.netkeiba.com', port=443): Max retries exceeded with url: /api/api_get_jra_odds.html?pid=api_get_jra_odds&input=UTF-8&output=json&race_id=202606050411&type=1&action=update&sort=odds&compress=0 (Caused by NameResolutionError("HTTPSConnection(host='race.netkeiba.com', port=443): Failed to resolve 'race.netkeiba.com' ([Errno 11001] getaddrinfo failed)")) / Yahoo!競馬: HTTPSConnectionPool(host='sports.yahoo.co.jp', port=443): Max retries exceeded with url: /keiba/race/odds/tfw/2606050411 (Caused by NameResolutionError("HTTPSConnection(host='sports.yahoo.co.jp', port=443): Failed to resolve 'sports.yahoo.co.jp' ([Errno 11001] getaddrinfo failed)"))
-2026-12-12 14:12:48 オッズ取得できず 阪神9R: netkeiba: HTTPSConnectionPool(host='race.netkeiba.com', port=443): Max retries exceeded with url: /api/api_get_jra_odds.html?pid=api_get_jra_odds&input=UTF-8&output=json&race_id=202609050409&type=1&action=update&sort=odds&compress=0 (Caused by NameResolutionError("HTTPSConnection(host='race.netkeiba.com', port=443): Failed to resolve 'race.netkeiba.com' ([Errno 11001] getaddrinfo failed)")) / Yahoo!競馬: HTTPSConnectionPool(host='sports.yahoo.co.jp', port=443): Max retries exceeded with url: /keiba/race/odds/tfw/2609050409 (Caused by NameResolutionError("HTTPSConnection(host='sports.yahoo.co.jp', port=443): Failed to resolve 'sports.yahoo.co.jp' ([Errno 11001] getaddrinfo failed)"))
 2026-12-12 14:12:48 エラー: netkeiba に接続できませんでした。PCのネット接続を確認して、少し時間をおいて再実行してください（RuntimeError）
 2026-12-12 14:12:48 自動オッズ更新（15分おき）
 2026-12-12 14:12:56 馬場状態（最新）：中京ダ：稍・中京芝：稍・中山ダ：重・中山芝：良・阪神ダ：良・阪神芝：良
@@ -298,3 +296,5 @@
 2026-12-25 22:29:43 325/363頭
 2026-12-25 22:31:38 350/363頭
 2026-12-25 22:33:20 完了：24レース・363頭（重複除き363頭）を登録しました
+2026-12-26 02:40:53 馬場状態（最新）：中山ダ：不・中山芝：重・中山障：重・阪神ダ：重・阪神芝：稍
+2026-12-26 02:44:05 オッズを更新しました（24/24レース・netkeiba・2026-12-26 02:42:29時点）
