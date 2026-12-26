@@ -22,14 +22,10 @@ sys.path.insert(0, str(HERE))
 import keiba_collector as kc   # noqa: E402
 import backfill as bf          # noqa: E402
 import jra_collect as jc        # noqa: E402
-import tospo                    # noqa: E402  10/31：東スポの陣営コメント
-import keibalab                 # noqa: E402  11/3：競馬ラボの騎手・調教師コメント
 
 WEB = HERE / "web"
 DATA = Path(os.environ.get("KEIBA_DATA") or (HERE / "data")); DATA.mkdir(parents=True, exist_ok=True)
 bf.init(DATA)
-tospo.init(DATA)
-keibalab.init(DATA)
 jc.init(DATA)
 DB_PATH = Path(os.environ.get("KEIBA_DB") or (HERE / "keiba.db"))
 TWEAKS = DATA / "tweaks.json"
@@ -62,23 +58,6 @@ def holdout_years():
     fp = DATA / "research_holdout.json"
     try: return set(json.loads(fp.read_text(encoding="utf-8")).get("years") or []) if fp.exists() else set()
     except Exception: return set()
-# 10/30：learn.json の読み書きは1つずつ（同時に2つ保存すると、ファイルが壊れて「Extra data」で読めなくなった）
-LEARN_LOCK = threading.RLock()
-def read_learn():
-    """learn.json を読む。後ろに余分なデータが付いて壊れていたら、先頭の正しい部分だけを使って直す（直す前のファイルは backup に残す）"""
-    lp = DATA / "learn.json"
-    if not lp.exists(): return {}
-    with LEARN_LOCK:
-        txt = lp.read_text(encoding="utf-8")
-        try:
-            return json.loads(txt)
-        except json.JSONDecodeError as ex:
-            obj, end = json.JSONDecoder().raw_decode(txt.lstrip())
-            bk = DATA / "backup"; bk.mkdir(exist_ok=True)
-            shutil.copyfile(lp, bk / f"learn_broken_{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}.json")
-            tmp = DATA / "learn.json.fix.tmp"; tmp.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8"); os.replace(tmp, lp)
-            log(f"学習の記録ファイルが壊れていたので直しました（{len(obj.get('records', []))}レース分を残し、壊れた元のファイルは backup に保存）: {ex}")
-            return obj
 def is_holdout(date_str):
     ys = holdout_years(); d = re.sub(r"\D", "", str(date_str or ""))
     return bool(ys) and d[:4] in ys
@@ -206,21 +185,6 @@ def update_date(ymd, odds_only=False, race_ids=None):
                 races = [r for r in races if r.get("id") in race_ids]
                 if not races: raise RuntimeError("指定のレースがこの日のデータにありません")
             ok, errs = 0, []
-            # 11/15：枠順の確定前（木曜など）に取った出馬表は馬番・枠番が空のまま。そのままだとオッズも馬場状態も読めないので、
-            #  馬番が空の馬がいるレースは出馬表を取り直す（オッズ履歴・調教・馬体重などは馬IDで引き継ぐ）
-            refreshed = 0
-            for r in races:
-                if not r.get("entries") or all(e.get("num") for e in r["entries"]): continue   # 発走済みでも馬番が空なら取り直す（結果の読み取りにも馬番が要る）
-                try:
-                    old = {e.get("horseId"): e for e in r["entries"]}
-                    kc.shutuba(f, r, ttl_hours=0.0)
-                    for e in r.get("entries") or []:
-                        o = old.get(e.get("horseId")) or {}
-                        for k in ("oddsHist", "training", "bw", "bwDiff", "bodyWeight"):
-                            if o.get(k) is not None and e.get(k) is None: e[k] = o[k]
-                    refreshed += 1
-                except Exception as ex: print(f"  出馬表の取り直しスキップ ({r['id']}): {ex}")
-            if refreshed: log(f"枠順が空だった{refreshed}レースの出馬表を取り直しました（馬番・枠番）")
             # 当日朝に発表されるクッション値を取り込む（発表前は平均値で計算）
             try:
                 tr = fetch_track(f, ymd, sorted({r["venue"] for r in races if r.get("entries")}))   # 1レースだけの更新でも、その競馬場の分を取り込む（10/24）
@@ -423,7 +387,7 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/research/frozen":
             fp = DATA / "research_frozen_model.json"; o = json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {}
             ho = holdout_years(); lp = DATA / "learn.json"
-            recs = read_learn().get("records", []) if lp.exists() else []
+            recs = json.loads(lp.read_text(encoding="utf-8")).get("records", []) if lp.exists() else []
             o["holdoutYears"] = sorted(ho); o["learnHoldoutRecords"] = sum(1 for r in recs if str(r.get("date", ""))[:4] in ho)
             return self._json(o)
         if u.path == "/api/backfill/day":
@@ -433,12 +397,6 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/lock":
             fp = DATA / "lock.json"
             return self._json(json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {})
-        if u.path == "/api/tospo/status": return self._json(tospo.status())
-        if u.path == "/api/keibalab/status": return self._json(keibalab.status())
-        if u.path == "/api/keibalab/export":   # 11/3：検証用に、集めたコメントを data/keibalab/export.json にまとめる
-            ex = keibalab.export(); (keibalab.DIR / "export.json").write_text(json.dumps(ex, ensure_ascii=False), encoding="utf-8")
-            return self._json({"ok": True, "articles": len(ex), "items": sum(len(v["items"]) for v in ex.values())})
-        if u.path == "/api/tospo/race": return self._json(tospo.for_race((q.get("id") or [""])[0]) or {})
         if u.path == "/api/jra/status": return self._json(jc.status())
         if u.path == "/api/jra/incidents": return self._json(jc.incidents())
         if u.path == "/api/prereg":
@@ -456,11 +414,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {"sets": []})
         if u.path == "/api/learn" and q.get("count"):
             fp = DATA / "learn.json"
-            n = len(read_learn().get("records", [])) if fp.exists() else 0
+            n = len(json.loads(fp.read_text(encoding="utf-8")).get("records", [])) if fp.exists() else 0
             return self._json({"records": n})
         if u.path == "/api/learn":
             fp = DATA / ("learn.json" if q.get("full") else "learn_model.json")
-            return self._json((read_learn() if q.get("full") else json.loads(fp.read_text(encoding="utf-8"))) if fp.exists() else {})
+            return self._json(json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {})
         if u.path == "/api/cloud": return self._json(cloud_mod().public_conf() if cloud_mod() else {"available": False})
         if u.path == "/api/cloud/qr.svg":
             c = cloud_mod().load_conf() if cloud_mod() else {}
@@ -484,15 +442,6 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
     def do_POST(self):
         u = urlparse(self.path); q = parse_qs(u.query)
-        # 10/31：アプリを新しくしたとき、画面から（またはClaudeから）サーバーを再起動する。このPCからの依頼だけ受け付ける
-        if u.path == "/api/restart":
-            if self.client_address[0] not in ("127.0.0.1", "::1"): return self._json({"ok": False, "message": "このPCからだけ再起動できます"}, 403)
-            if not os.environ.get("KEIBA_CHILD"): return self._json({"ok": False, "message": "自動再起動に対応した起動のしかたではありません。黒い画面を閉じて start_windows.bat から起動し直してください"}, 409)
-            def _bye():
-                time.sleep(1.0)
-                with LEARN_LOCK: print("[再起動] 新しいプログラムで起動し直します", flush=True); os._exit(RESTART_CODE)
-            threading.Thread(target=_bye, daemon=True).start()
-            return self._json({"ok": True})
         if u.path in ("/api/update", "/api/odds", "/api/results"):
             if JOB["running"]: return self._json({"ok": False, "message": "取得中です。終わるまでお待ちください"}, 409)
             ymd = re.sub(r"\D", "", (q.get("date") or [next_race_day().strftime("%Y%m%d")])[0])[:8]
@@ -569,7 +518,7 @@ class Handler(SimpleHTTPRequestHandler):
                     model = json.loads(lm.read_text(encoding="utf-8")) if lm.exists() else None
                     lock = json.loads(lk.read_text(encoding="utf-8")) if lk.exists() else None
                     years = sorted(set(str(y) for y in (j.get("years") or [])))
-                    recs = read_learn().get("records", []) if (DATA / "learn.json").exists() else []
+                    recs = json.loads((DATA / "learn.json").read_text(encoding="utf-8")).get("records", []) if (DATA / "learn.json").exists() else []
                     bad = [r.get("date") for r in recs if str(r.get("date", ""))[:4] in years]
                     if bad: return self._json({"ok": False, "message": f"学習の記録にすでに{years}年が{len(bad)}件あります。独立評価は成立しません"}, 400)
                     import hashlib
@@ -651,7 +600,7 @@ class Handler(SimpleHTTPRequestHandler):
                 with open(lp, "a", encoding="utf-8") as f: f.write(body.replace("\n", " ") + "\n")
             except Exception: pass
             return self._json({"ok": True})
-        if u.path in ("/api/backfill/start", "/api/backfill/stop", "/api/backfill/done", "/api/backfill/reprocess", "/api/backfill/auto", "/api/tospo/start", "/api/tospo/stop", "/api/tospo/reparse", "/api/keibalab/start", "/api/keibalab/stop"):
+        if u.path in ("/api/backfill/start", "/api/backfill/stop", "/api/backfill/done", "/api/backfill/reprocess", "/api/backfill/auto"):
             n = int(self.headers.get("Content-Length", 0)); body = self.rfile.read(n).decode("utf-8") if n else "{}"
             try: j = json.loads(body or "{}")
             except Exception: j = {}
@@ -661,13 +610,6 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception: return self._json({"ok": False, "message": "期間の指定が正しくありません"}, 400)
                 return self._json({"ok": bf.start(frm, to)})
             if u.path == "/api/backfill/stop": bf.stop(); return self._json({"ok": True})
-            if u.path == "/api/tospo/start":
-                if j.get("reset") and not tospo.ST["running"]: pr = tospo._prog(); pr["done"] = {}; tospo._save_prog(pr)
-                return self._json({"ok": tospo.start(j.get("from") or "2021-10-01")})
-            if u.path == "/api/tospo/stop": tospo.stop(); return self._json({"ok": True})
-            if u.path == "/api/tospo/reparse": return self._json({"ok": tospo.reparse()})   # 11/3：話し手（調教師・騎手）を付け直す
-            if u.path == "/api/keibalab/start": return self._json({"ok": keibalab.start(j.get("low") or keibalab.LOW_ID, j.get("high"))})
-            if u.path == "/api/keibalab/stop": keibalab.stop(); return self._json({"ok": True})
             if u.path == "/api/backfill/auto": bf.set_auto(j.get("on")); return self._json({"ok": True})
             if u.path == "/api/backfill/reprocess": return self._json({"ok": True, "n": bf.unmark_all() if j.get("all") else bf.unmark(j.get("dates") or [])})
             ymd = re.sub(r"\D", "", str(j.get("date") or ""))[:8]
@@ -675,14 +617,11 @@ class Handler(SimpleHTTPRequestHandler):
             bf.mark_processed(ymd, j.get("result") or {}); return self._json({"ok": True})
         if u.path == "/api/learn":
             n = int(self.headers.get("Content-Length", 0)); body = self.rfile.read(n).decode("utf-8")
-            _lk = False
             try:
                 j = json.loads(body)
                 lp = DATA / "learn.json"
                 # 記録は絶対に減らさない：送られてきた記録（records でも append でも）を、保存済みの記録に上書き・追加する
-                LEARN_LOCK.acquire(); _lk = True
-                L0 = read_learn() if lp.exists() else {}
-                old = L0.get("records", [])
+                old = json.loads(lp.read_text(encoding="utf-8")).get("records", []) if lp.exists() else []
                 m = {r["id"]: r for r in old}
                 drop = 0
                 for r in (j.get("records") or []) + (j.get("append") or []):
@@ -694,8 +633,8 @@ class Handler(SimpleHTTPRequestHandler):
                 model = j.get("model")
                 # 記録の一部だけで学習したモデル（空のモデルなど）で、保存済みの記録全体のモデルを上書きしない
                 if not isinstance(model, dict) or (model.get("races") or 0) < len(recs) * 0.9:
-                    old_m = L0.get("model")
-                    if not j.get("noModel"): log(f"学習モデルの保存を見送りました（{(model or {}).get('races')}レース分のモデル・記録は{len(recs)}レース）")   # 10/27：過去データの処理は毎日は記録だけ送る（モデルは30開催日ごと）
+                    old_m = json.loads(lp.read_text(encoding="utf-8")).get("model") if lp.exists() else None
+                    log(f"学習モデルの保存を見送りました（{(model or {}).get('races')}レース分のモデル・記録は{len(recs)}レース）")
                     model = old_m if isinstance(old_m, dict) and (old_m.get("races") or 0) >= (model or {}).get("races", 0) else model
                     model_ok = False
                 else: model_ok = True
@@ -717,8 +656,6 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"ok": True, "records": len(recs), "modelSaved": model_ok})
             except Exception as ex:
                 return self._json({"ok": False, "message": str(ex)}, 400)
-            finally:
-                if _lk: LEARN_LOCK.release()
         if u.path == "/api/notes":
             n = int(self.headers.get("Content-Length", 0))
             if n > 5_000_000: return self._json({"ok": False, "message": "too large"}, 413)
@@ -848,58 +785,6 @@ def auto_odds_loop():
     last = {}
     while True:
         time.sleep(60)
-        # 11/1：アプリのファイル（web/index.html など）が入れ替わったら、再起動しなくても5分以内にクラウド（スマホ用）も新しい版にする
-        try:
-            if time.time() - last.get("appchk", 0) >= 5 * 60:
-                last["appchk"] = time.time(); cm = cloud_mod()
-                if cm and not cm.STATE.get("running"):
-                    cf = cm.load_conf()
-                    if cf.get("token") and cf.get("appVersion") != cm.app_version(): _safe(lambda: cm.republish(DATA, write_status))
-        except Exception: pass
-        # 11/16：クラウドだけにある開催日（土曜など）のデータをPCへ取り込む（30分おき）。取り込んだ日は、その日の自動オッズ更新・結果取得の対象になる
-        try:
-            if not JOB["running"] and time.time() - last.get("pull", 0) >= 30 * 60:
-                last["pull"] = time.time(); cm = cloud_mod()
-                if cm and not cm.STATE.get("running") and cm.load_conf().get("token"):
-                    got = cm.pull_missing(DATA)
-                    if got: log("クラウドだけにあった開催日のデータを取り込みました：" + "・".join(got)); write_status()
-        except Exception as ex:
-            print("クラウドからの取り込みで警告:", ex)
-        # 10/31：オッズが取れなかったレース（回数制限で断られた等）は、今日・明日の分を20分おきに、そのレースだけ取り直す
-        try:
-            now = dt.datetime.now()
-            if JOB["running"] or not (8 <= now.hour <= 23) or time.time() - last.get("miss", 0) < 20 * 60: raise StopIteration
-            for dd in (dt.date.today(), dt.date.today() + dt.timedelta(days=1)):
-                ymd2 = dd.strftime("%Y%m%d"); p2 = snapshot_path(ymd2)
-                if not p2.exists(): continue
-                snap2 = json.loads(p2.read_text(encoding="utf-8")); miss = []
-                for r in snap2.get("races", []):
-                    ents = r.get("entries") or []
-                    if not ents or r.get("surface") == "障": continue
-                    m = re.match(r"(\d{1,2}):(\d{2})", r.get("postTime") or "")
-                    if m and dt.datetime.combine(dd, dt.time(int(m.group(1)), int(m.group(2)))) < now: continue
-                    if sum(1 for e in ents if (e.get("odds") or 0) > 1) < len(ents) // 2: miss.append(r["id"])
-                if miss:
-                    last["miss"] = time.time(); log(f"オッズが取れていない{len(miss)}レースを取り直します（{ymd2}）"); update_date(ymd2, True, miss); break
-            else: last["miss"] = time.time()
-        except StopIteration: pass
-        except Exception as ex:
-            print("オッズの取り直しで警告:", ex)
-        # 10/31：今日・明日の重賞は、東スポの陣営コメントを前日の夕方（17〜23時）と当日の朝（6〜11時）に集める（1日2回まで）
-        try:
-            now = dt.datetime.now(); slot = "pm" if 17 <= now.hour <= 23 else ("am" if 6 <= now.hour <= 11 else None)
-            if slot and not tospo.ST["running"]:
-                for dd in (dt.date.today(), dt.date.today() + dt.timedelta(days=1)):
-                    p3 = snapshot_path(dd.strftime("%Y%m%d")); tag = f"tospo_{dd}_{slot}_{now.date()}"
-                    if last.get(tag) or not p3.exists(): continue
-                    if (dd == dt.date.today() and slot == "pm") or (dd > dt.date.today() and slot == "am"): continue
-                    gr = [r for r in json.loads(p3.read_text(encoding="utf-8")).get("races", []) if tospo._grade(r.get("name")) >= 5 and r.get("entries")]
-                    last[tag] = True
-                    if gr:
-                        pr = tospo._prog(); [pr["done"].pop(r["id"], None) for r in gr]; tospo._save_prog(pr)
-                        log(f"東スポの陣営コメントを集めます（{dd} の重賞 {len(gr)}レース）"); tospo.start(races=gr); break
-        except Exception as ex:
-            print("東スポのコメント集めで警告:", ex)
         try:
             ymd = dt.date.today().strftime("%Y%m%d"); p = snapshot_path(ymd)
             if JOB["running"] or not p.exists(): continue
@@ -922,19 +807,6 @@ def lan_ip():
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("8.8.8.8", 80)); ip = s.getsockname()[0]; s.close(); return ip
     except Exception: return "127.0.0.1"
 
-RESTART_CODE = 3
-
-def supervise():
-    """10/31：見張り役。実際のサーバーは子のプロセスで動かし、子が「再起動」で終わったら、新しいプログラムを読み直して起動し直す（黒い画面は閉じなくてよい）"""
-    args = [a for a in sys.argv[1:]]; first = True
-    while True:
-        env = dict(os.environ, KEIBA_CHILD="1")
-        cmd = [sys.executable, os.path.abspath(__file__)] + args + ([] if first or "--no-browser" in args else ["--no-browser"])
-        try: code = subprocess.call(cmd, env=env)
-        except KeyboardInterrupt: return
-        if code != RESTART_CODE: return
-        first = False; print("[再起動] 3秒後に起動し直します", flush=True); time.sleep(3)
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
@@ -953,16 +825,12 @@ def main():
     if not os.environ.get("KEIBA_NO_AUTO"):
         threading.Thread(target=auto_odds_loop, daemon=True).start()
         bf.resume_if_active()     # 途中だった過去データの取得を続きから再開
-        bf.watchdog()             # 10/27：取得が途中で止まったら1分以内に自動で再開
     cm = cloud_mod()
     if cm and cm.load_conf().get("token") and cm.load_conf().get("appVersion") != cm.app_version():
         threading.Thread(target=lambda: _safe(lambda: cm.republish(DATA, write_status)), daemon=True).start()   # アプリを新しくしたらクラウドも更新
-    srv = None
-    for _k in range(10 if os.environ.get("KEIBA_CHILD") else 1):
-        try: srv = ThreadingHTTPServer(("0.0.0.0", a.port), Handler); break
-        except OSError:
-            if _k < 9 and os.environ.get("KEIBA_CHILD"): time.sleep(1.5)
-    if srv is None:
+    try:
+        srv = ThreadingHTTPServer(("0.0.0.0", a.port), Handler)
+    except OSError:
         print(f"ポート {a.port} は使用中です。すでに起動していないか確認してください（ブラウザで http://localhost:{a.port} を開く）")
         if not a.no_browser: open_app_window(f"http://localhost:{a.port}")
         return
@@ -979,5 +847,4 @@ def main():
     except KeyboardInterrupt: pass
 
 if __name__ == "__main__":
-    if os.environ.get("KEIBA_CHILD") or os.environ.get("KEIBA_NO_SUPERVISE") or any(x in sys.argv for x in ("--update", "--odds", "--results")): main()
-    else: supervise()
+    main()

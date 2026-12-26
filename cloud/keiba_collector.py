@@ -17,7 +17,7 @@ SQLite（keiba.db）に保存し、シミュレーターアプリ用の JSON を
 - サイト側のHTML構造が変わると取得できなくなることがあります。その場合はセレクタを調整してください。
 """
 import argparse, datetime as dt, json, os, re, sqlite3, sys, time, hashlib
-COLLECTOR_VER = "20261115a"   # 発走前の単勝・複勝オッズを oddsHist に残す版
+COLLECTOR_VER = "20261021b"   # 発走前の単勝・複勝オッズを oddsHist に残す版
 from pathlib import Path
 
 try:
@@ -95,25 +95,12 @@ def race_list(f, date):
             })
     return races
 
-def racedata(rd):
-    """.RaceData01 の要素から情報を読む。11/15：netkeiba の表示が「天候:晴 / 馬場:良」から「予報（天気アイコン） 稍」に変わったので、
-    文字で読めないときは天気アイコンの title と、馬場の span（Item03）から読む"""
-    info = parse_racedata(clean(rd.get_text()))
-    if not info.get("going"):
-        for sp_ in rd.select("span"):
-            t = clean(sp_.get_text())
-            if t and t[0] in "良稍重不" and len(t) <= 3 and "m" not in t: info["going"] = t[0]; break
-    if not info.get("weather"):
-        w = rd.select_one("[class*=Icon_Weather]")
-        if w and (w.get("title") or w.get("aria-label")): info["weather"] = w.get("title") or w.get("aria-label")
-    return info
-
 def parse_racedata(text):
     """'15:45発走 / 芝1800m (左) / 天候:晴 / 馬場:良' を分解"""
     out = {}
     m = re.search(r"(芝|ダ|障)\s*(\d{3,4})m", text)
     if m: out["surface"], out["distance"] = m.group(1), int(m.group(2))
-    m = re.search(r"(?:\(|m\s)\s*(右|左|直)", text);  out["direction"] = m.group(1) if m else None
+    m = re.search(r"\((右|左|直)", text);  out["direction"] = m.group(1) if m else None
     m = re.search(r"天候:(\S+)", text);   out["weather"] = m.group(1) if m else None
     m = re.search(r"馬場:(\S+)", text);   out["going"] = m.group(1)[0] if m else None
     m = re.search(r"(\d{1,2}:\d{2})発走", text); out["postTime"] = m.group(1) if m else None
@@ -132,7 +119,7 @@ def body_weights(f, race, ttl_hours=0.1):
     sp = soup(html)
     rd = sp.select_one(".RaceData01")
     if rd:
-        info = racedata(rd)
+        info = parse_racedata(clean(rd.get_text()))
         if info.get("going") and info["going"] != race.get("going"):
             race["goingPrev"] = race.get("going")
         if info.get("going"): race["going"] = info["going"]; race["goingAt"] = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -147,8 +134,8 @@ def body_weights(f, race, ttl_hours=0.1):
         if e["num"] in got: e.update(got[e["num"]])
     return len(got)
 
-def shutuba(f, race, ttl_hours=6):
-    html = f.get(f"{BASE_RACE}/race/shutuba.html?race_id={race['id']}", ttl_hours=ttl_hours, encoding="EUC-JP")
+def shutuba(f, race):
+    html = f.get(f"{BASE_RACE}/race/shutuba.html?race_id={race['id']}", ttl_hours=6, encoding="EUC-JP")
     sp = soup(html)
     nm = sp.select_one(".RaceName")
     if nm:
@@ -163,7 +150,7 @@ def shutuba(f, race, ttl_hours=6):
         if grade and grade not in name: name = f"{name}({grade})"
         race["name"] = name
     rd = sp.select_one(".RaceData01")
-    if rd: race.update({k: v for k, v in racedata(rd).items() if v})
+    if rd: race.update({k: v for k, v in parse_racedata(clean(rd.get_text())).items() if v})
     ents = []
     for tr in sp.select("tr.HorseList"):
         if "Cancel" in (tr.get("class") or []): continue          # 出走取消・除外
@@ -214,19 +201,7 @@ def _decode_odds_payload(txt):
 def _odds_netkeiba(f, race, ttl_hours):
     url = (f"{BASE_RACE}/api/api_get_jra_odds.html?pid=api_get_jra_odds&input=UTF-8&output=json"
            f"&race_id={race['id']}&type=1&action=update&sort=odds&compress=0")
-    # 2026-10-31：続けて取ると「user update limit（更新の回数制限）」と断られることがある（11/1の京都が全部オッズなしになった）。
-    #  断られたら action=init（最新の確定時刻の表）で取り直し、それでもだめなら少し待ってもう一度。断られた応答はキャッシュに残さない
-    data = None; last = None
-    for k, u in enumerate([url, url.replace("action=update", "action=init"), url + "&_r=1"]):
-        if k == 2: time.sleep(30)
-        txt = f.get(u, ttl_hours=0 if k else ttl_hours)
-        if '"status":"limit"' in (txt or "").replace(" ", ""):
-            last = txt
-            try: (CACHE / (hashlib.md5(u.encode()).hexdigest() + ".html")).unlink()
-            except Exception: pass
-            continue
-        data = _decode_odds_payload(txt); break
-    if data is None: raise ValueError("回数制限で断られました（しばらくしてから自動で取り直します）: " + str(last)[:80])
+    data = _decode_odds_payload(f.get(url, ttl_hours=ttl_hours))
     od = (data.get("odds") or {})
     win, plc = od.get("1") or {}, od.get("2") or {}
     out = {}
@@ -261,11 +236,10 @@ def _odds_yahoo(f, race, ttl_hours):
     return out, None
 
 COMBO_TYPES = {"4": ("馬連", 2), "5": ("ワイド", 2), "6": ("馬単", 2), "7": ("三連複", 3)}   # 3連単は約5000通りでデータが大きすぎるため対象外
-def combo_odds(f, race, ttl_hours=0.5, skip=()):
-    """馬連・ワイド・3連複の実オッズ（期待値を推定配当でなく実際の配当で計算するため）。戻り値: 取れた券種数。skip：取らない券種名（過去データの一括取得では使わない馬単を省いて速くする）"""
+def combo_odds(f, race, ttl_hours=0.5):
+    """馬連・ワイド・3連複の実オッズ（期待値を推定配当でなく実際の配当で計算するため）。戻り値: 取れた券種数"""
     out = {}
     for t, (label, k) in COMBO_TYPES.items():
-        if label in skip: continue
         try:
             url = (f"{BASE_RACE}/api/api_get_jra_odds.html?pid=api_get_jra_odds&input=UTF-8&output=json"
                    f"&race_id={race['id']}&type={t}&action=update&sort=odds&compress=0")
@@ -285,28 +259,7 @@ def combo_odds(f, race, ttl_hours=0.5, skip=()):
     if out:
         race["comboOdds"] = out
         race["comboAsOf"] = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-        _combo_hist(race, out)
     return len(out)
-
-# 2026-11-07：発走前の馬連・ワイド・3連複オッズの推移を残す（研究 limitless_ai：購入時点の各券種の売れ方を前向きに検証するため）。
-#  comboOdds は取得のたびに上書きされ最後は確定オッズになるので、発走180分前〜発走までの取得分を別ファイルに追記する。
-#  取得の回数は増やさない（単勝オッズの更新のたびに既に取っている値を保存するだけ）。保存先：環境変数 KEIBA_COMBOHIST（無ければ data/combohist）
-def _combo_hist(race, out):
-    try:
-        import gzip
-        m = re.match(r"(\d{1,2}):(\d{2})", race.get("postTime") or "")
-        if not m or not race.get("date"): return
-        now = dt.datetime.now()
-        post = dt.datetime.strptime(f"{race['date']} {int(m.group(1)):02d}:{m.group(2)}", "%Y-%m-%d %H:%M")
-        mb = round((post - now).total_seconds() / 60)
-        if mb < 0 or mb > 180: return
-        d = Path(os.environ.get("KEIBA_COMBOHIST") or (Path(os.environ.get("KEIBA_DATA") or (Path(__file__).resolve().parent / "data")) / "combohist"))
-        d.mkdir(parents=True, exist_ok=True)
-        rec = {"id": race.get("id"), "t": now.strftime("%Y-%m-%d %H:%M:%S"), "mb": mb, **{k: v for k, v in out.items() if k in ("馬連", "ワイド", "三連複")}}
-        with gzip.open(d / f"{race['date'].replace('-', '')}.jsonl.gz", "ab") as fh:
-            fh.write((json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8"))
-    except Exception as ex:
-        print(f"  馬連などの推移の保存スキップ ({race.get('id')}): {ex}")
 
 def odds(f, race, ttl_hours=0.5):
     """単勝・複勝オッズと人気。取得のたびに履歴（oddsHist）を残し、人気の変動を追えるようにする。
