@@ -7060,7 +7060,23 @@ async function raceView(r, x){
       const row = s => { const e = f[s.i]; return { num: e.num, name: e.name, win: s.win, top2: s.top2, top3: s.top3, odds: e.odds ?? null, pop: e.pop ?? null, waku: e.waku ?? null, jockey: e.jockey || null, style: e.prof?.n > 0 ? (e.prof.style || e.style || null) : null }; };
       const subs = st.filter((q, k) => lab[k] === "△").map(row);
       COND = { marks: st.slice(0, 3).map(row), subs, going: SM.ctx.race?.going, pace: SM.pace, runs: SM.res.runs };
-      x = { ...x, marks: COND.marks, subs, subs5: subs };
+      // 12/26（ユーザー：「期待値でも考えて。1番人気の◎が多くて、予想を聞く側として面白みがない」）：◎は期待値で選ぶ。
+      //  この条件での1着率が上位5頭で、かつ1位の半分以上ある馬の中から、期待値（この条件での1着率×いまの単勝オッズ）が一番高い馬を◎。○▲△は選択条件の結果の順のまま
+      //  画像の表の数字（1着率・単勝オッズ）だけで決まるので、見る人が表から確かめられる。オッズが無い馬は候補にしない
+      //  参考：同じ選び方を別の見込み（市場＋要素のモデル、未来を使わない予想）で過去に当てた検証（2020〜2026年10月・平地16,229レース）では、
+      //  ◎が1番人気 92%→52%、◎の勝率 33.6%→30.3%、3着内 65.1%→60.7%、単勝回収 81.8%→87.6%、複勝回収 86.2%→89.3%（6期間すべてで単勝回収が上）。
+      //  シミュレーションの1着率で当てた結果はまだ確かめていないので、記録で確かめていく
+      try { const odd = q => +f[q.i]?.odds, pmax = st[0]?.win || 0;
+        const cand = st.slice(0, 5).filter(q => q.win > 0 && q.win >= 0.5 * pmax && odd(q) > 1).sort((a, b) => (b.win * odd(b)) - (a.win * odd(a)));
+        const sb = cand[0];
+        if (sb){
+          COND.ev = { num: +f[sb.i].num, p: sb.win, odds: odd(sb), ev: sb.win * odd(sb) };
+          if (sb !== st[0]){
+            const top = [sb, ...st.filter(q => q !== sb)].slice(0, 3), topN = new Set(top.map(q => +f[q.i].num));
+            const old = new Set([...st.slice(0, 3), ...st.filter((q, k) => lab[k] === "△")].map(q => +f[q.i].num));
+            COND.marks = top.map(row); COND.subs = st.filter(q => old.has(+f[q.i].num) && !topN.has(+f[q.i].num)).map(row);
+          } } } catch (e) { console.warn("[画像] 期待値の◎", e); }
+      x = { ...x, marks: COND.marks, subs: COND.subs, subs5: COND.subs };
     } } catch (e) { console.warn("[画像] 選択条件の結果", e); COND = null; }
   let d = x.dark; let DS = darkSet(x);
   // 12/19（ユーザーの判断）：穴馬AIの推奨馬が全頭の中でAI評価3位以内なら、画像の注目穴馬に入れ、買い目のヒントでその馬を軸にする。
@@ -7187,6 +7203,7 @@ async function raceImage(r, x, vIn){
   const check = (x0, yy, t, col) => { font(22); rr(x0, yy - 28, 34, 34, 6, "#fff"); g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(x0 + 7, yy - 11); g.lineTo(x0 + 15, yy - 3); g.lineTo(x0 + 28, yy - 21); g.stroke(); txt(t, x0 + 46, yy, 22, "#fff", { max: 400 }); };
   const pts = [];
   // 12/19：馬場予想×展開予想で全条件を加重した予想着順（レース画面の「最も可能性が高い結果」と同じ）を先頭に
+  if (COND?.ev) pts.push(`◎は期待値重視（1着率×単勝オッズ＝${COND.ev.ev.toFixed(2)}が最高）`);   // 12/26
   if (COND) pts.push(`馬場「${GJ(COND.going)}」・ペース「${PACE_LABEL[COND.pace] || "自然発生"}」で計算した印`);
   const FC = COND ? null : x.fc || (() => { const sm = ST.sims?.[r.id]; if (!sm?.weighted || !sm.ctx?.field) return null; const f = sm.ctx.field; return { o: sm.weighted.slice().sort((a, b) => a.avgPos - b.avgPos).slice(0, 5).map(q => +f[q.i].num), g: sm.weightsInfo?.gW || null }; })();
   if (FC?.o?.length >= 3) pts.push(`馬場×展開の予想着順 ${FC.o.slice(0, 3).join("→")}`);
@@ -9959,7 +9976,7 @@ function darkText1018(ctx, f, maxLen = 110){
 // ===== 2025年の独立評価（research_prereg_2025.md の4仮説を、式も判定も変えずに1回だけ）=====
 //  ・使うモデルは凍結した学習済みモデル（2025年の記録を含まないことをサーバーで確認）。画面の予想に使うモデルは、終わったら元に戻す
 //  ・注目穴馬の選び方は pickDarkHorse と同じ手順（候補の並べ方をそのまま書き出すだけ。選定ルールは変えていない）
-const APP_BUILD = "20261220c";
+const APP_BUILD = "20261226b";
 // 10/31：PCのアプリが新しくなったら、画面を自動で読み込み直す（2分ごとに確認。一括計算などの処理中は待つ）
 // 11/1：スマホ（クラウド版）でも確認。新しい版を見つけたら、オフライン用の保存（サービスワーカーとキャッシュ）を消してから読み込み直す（古い画面が残り続けないように）。
 //  開いて5秒後に1回目を確認。画面の上（タイトルの横）に版を表示
