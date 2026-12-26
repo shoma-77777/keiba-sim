@@ -7048,15 +7048,8 @@ function drawHorse(g, ox, oy, s, col){
 }
 // 枠番：アプリの出馬表・印の表示と同じ値を使う（①予想に保存した枠 ②出馬表の枠番 ③頭数からJRAの決まりで計算）
 const wakuNo = (r, num, N, saved) => { const w = +saved || +r?.entries?.find(e => +e.num === +num)?.waku; if (w >= 1 && w <= 8) return w; const n = r?.entries?.length || N; return Engine.wakuOf ? Engine.wakuOf(+num, n) : 1; };
-async function raceImage(r, x){
-  try { await document.fonts.load('48px "Dela Gothic One"'); await document.fonts.load('bold 24px "Zen Kaku Gothic New"'); } catch (e) {}
-  const W = 1024, H = 1536, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
-  const FD = '"Dela Gothic One","Zen Kaku Gothic New",sans-serif', FB = '"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif';
-  const font = (sz, w = "bold", f = FB) => g.font = `${w} ${sz}px ${f}`;
-  const txt = (t, x0, y0, sz, col = "#fff", opt = {}) => { font(sz, opt.w || "bold", opt.f || FB); g.fillStyle = col; g.textAlign = opt.al || "left"; g.textBaseline = opt.bl || "alphabetic"; if (opt.max) g.fillText(String(t), x0, y0, opt.max); else g.fillText(String(t), x0, y0); };
-  const rr = (x0, y0, w, h, rad, fill, stroke, lw = 2) => { g.beginPath(); g.roundRect(x0, y0, w, h, rad); if (fill){ g.fillStyle = fill; g.fill(); } if (stroke){ g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } };
-  const wrap = (t, x0, y0, maxW, lh, sz, col) => { font(sz); g.fillStyle = col; g.textAlign = "left"; let line = "", y = y0; for (const ch of String(t)){ if (g.measureText(line + ch).width > maxW){ g.fillText(line, x0, y); line = ch; y += lh; } else line += ch; } if (line) g.fillText(line, x0, y); return y; };
-  const P = v => v == null ? "—" : (v * 100).toFixed(1) + "%";
+// 12/20（ユーザーの判断「画像と文章が合っていない。揃えて」）：画像と投稿文で同じ印・同じ注目穴馬になるよう、どちらもこの関数の結果から作る
+async function raceView(r, x){
   // 12/20（ユーザーの判断）：画像の印（◎○▲・△）と数字は、レース画面の「選択条件の結果」（指定した馬場・ペースで計算した結果）と同じにする。
   //  並びはその条件での1着率の順、△・☆の付け方も同じ表と同じ（marksFor）。計算がまだ無いときは、これまでどおり全体の印
   let COND = null;
@@ -7069,6 +7062,35 @@ async function raceImage(r, x){
       COND = { marks: st.slice(0, 3).map(row), subs, going: SM.ctx.race?.going, pace: SM.pace, runs: SM.res.runs };
       x = { ...x, marks: COND.marks, subs, subs5: subs };
     } } catch (e) { console.warn("[画像] 選択条件の結果", e); COND = null; }
+  let d = x.dark; let DS = darkSet(x);
+  // 12/19（ユーザーの判断）：穴馬AIの推奨馬が全頭の中でAI評価3位以内なら、画像の注目穴馬に入れ、買い目のヒントでその馬を軸にする。
+  //  穴馬AIの画像と同じ馬・同じ数字（固定済みならその内容、3着以内は「総合」）を使う
+  let AI = null;
+  try { let k = dhLockGet(r.id); if (!k || k.none || k.num == null) k = await dhPickRace(r);
+    if (k && !k.none && k.num != null && k.rankAll != null && k.rankAll <= 3){
+      const sm = ST.sims?.[r.id], sf = sm?.ctx?.field, s = sm?.weighted?.find(q => +sf?.[q.i]?.num === +k.num), fe = s ? sf[s.i] : (r.entries || []).find(e => +e.num === +k.num);
+      const b0 = (k.bullets || [])[0] || "", k3 = k.p3u ?? k.p3 ?? null, mk0 = (x.marks || []).slice(0, 3).findIndex(m => +m.num === +k.num);
+      AI = { num: +k.num, name: k.name || fe?.name, waku: k.waku ?? fe?.waku, jockey: k.jockey || fe?.jockey, pop: k.pop ?? fe?.pop, odds: k.odds ?? fe?.odds, win: s ? s.win : (k.p1 ?? null), top2: s ? s.top2 : null, top3: k3 ?? (s ? s.top3 : null), pe: k3,
+        style: fe?.prof?.n > 0 ? (fe.prof.style || null) : null, ana: [`AI評価${k.rankAll}位`], rankAll: k.rankAll, isAI: true, mk: mk0 >= 0 ? mk0 : null,
+        why: [`穴馬AIの評価は全${k.field || x.field}頭中${k.rankAll}位（${k.pop ?? "?"}番人気）。${b0}`] };
+      const same = DS.find(h => +h.num === AI.num);
+      if (same){ same.ana = [AI.ana[0], ...(same.ana || [])]; if (d && +d.num === AI.num) d = { ...d, ana: same.ana }; }
+      else if (!DS.length){ d = AI; DS = [AI]; }
+      else DS = [AI, ...DS].slice(0, 2);
+    } } catch (e) { console.warn("[画像] 穴馬AI", e); }
+  return { x, d, DS, AI, COND };
+}
+async function raceImage(r, x, vIn){
+  try { await document.fonts.load('48px "Dela Gothic One"'); await document.fonts.load('bold 24px "Zen Kaku Gothic New"'); } catch (e) {}
+  const W = 1024, H = 1536, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  const FD = '"Dela Gothic One","Zen Kaku Gothic New",sans-serif', FB = '"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif';
+  const font = (sz, w = "bold", f = FB) => g.font = `${w} ${sz}px ${f}`;
+  const txt = (t, x0, y0, sz, col = "#fff", opt = {}) => { font(sz, opt.w || "bold", opt.f || FB); g.fillStyle = col; g.textAlign = opt.al || "left"; g.textBaseline = opt.bl || "alphabetic"; if (opt.max) g.fillText(String(t), x0, y0, opt.max); else g.fillText(String(t), x0, y0); };
+  const rr = (x0, y0, w, h, rad, fill, stroke, lw = 2) => { g.beginPath(); g.roundRect(x0, y0, w, h, rad); if (fill){ g.fillStyle = fill; g.fill(); } if (stroke){ g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } };
+  const wrap = (t, x0, y0, maxW, lh, sz, col) => { font(sz); g.fillStyle = col; g.textAlign = "left"; let line = "", y = y0; for (const ch of String(t)){ if (g.measureText(line + ch).width > maxW){ g.fillText(line, x0, y); line = ch; y += lh; } else line += ch; } if (line) g.fillText(line, x0, y); return y; };
+  const P = v => v == null ? "—" : (v * 100).toFixed(1) + "%";
+  // 12/20：印（選択条件の結果）と注目穴馬（穴馬AIを含む）は raceView で決める（投稿文と同じ）
+  const V = vIn || await raceView(r, x); x = V.x; const COND = V.COND;
   // 背景：芝のストライプ
   const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#0d2a16"); bg.addColorStop(0.45, "#0a1f10"); bg.addColorStop(1, "#06120a"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.save(); g.globalAlpha = 0.07; for (let i = 0; i < 14; i++){ g.fillStyle = i % 2 ? "#4caf50" : "#2e7d32"; g.fillRect(0, 300 + i * 26, W, 13); } g.restore();
@@ -7085,23 +7107,8 @@ async function raceImage(r, x){
   const pace = x.pace ? `${PACE_JA[x.pace.best]}ペース想定` : "";
   txt(`${r.surface}${r.distance}m｜${pace}｜${x.field}頭`, 46, 244, 30, "#e8e8e8");
   // 注目穴馬
-  let d = x.dark; let y = 270;
-  let DS = darkSet(x);
-  // 12/19（ユーザーの判断）：穴馬AIの推奨馬が全頭の中でAI評価3位以内なら、画像の注目穴馬に入れ、買い目のヒントでその馬を軸にする。
-  //  穴馬AIの画像と同じ馬・同じ数字（固定済みならその内容、3着以内は「総合」）を使う
-  let AI = null;
-  try { let k = dhLockGet(r.id); if (!k || k.none || k.num == null) k = await dhPickRace(r);
-    if (k && !k.none && k.num != null && k.rankAll != null && k.rankAll <= 3){
-      const sm = ST.sims?.[r.id], sf = sm?.ctx?.field, s = sm?.weighted?.find(q => +sf?.[q.i]?.num === +k.num), fe = s ? sf[s.i] : (r.entries || []).find(e => +e.num === +k.num);
-      const b0 = (k.bullets || [])[0] || "", k3 = k.p3u ?? k.p3 ?? null, mk0 = (x.marks || []).slice(0, 3).findIndex(m => +m.num === +k.num);
-      AI = { num: +k.num, name: k.name || fe?.name, waku: k.waku ?? fe?.waku, jockey: k.jockey || fe?.jockey, pop: k.pop ?? fe?.pop, odds: k.odds ?? fe?.odds, win: s ? s.win : (k.p1 ?? null), top2: s ? s.top2 : null, top3: k3 ?? (s ? s.top3 : null), pe: k3,
-        style: fe?.prof?.n > 0 ? (fe.prof.style || null) : null, ana: [`AI評価${k.rankAll}位`], rankAll: k.rankAll, isAI: true, mk: mk0 >= 0 ? mk0 : null,
-        why: [`穴馬AIの評価は全${k.field || x.field}頭中${k.rankAll}位（${k.pop ?? "?"}番人気）。${b0}`] };
-      const same = DS.find(h => +h.num === AI.num);
-      if (same){ same.ana = [AI.ana[0], ...(same.ana || [])]; if (d && +d.num === AI.num) d = { ...d, ana: same.ana }; }
-      else if (!DS.length){ d = AI; DS = [AI]; }
-      else DS = [AI, ...DS].slice(0, 2);
-    } } catch (e) { console.warn("[画像] 穴馬AI", e); }
+  let d = V.d; let y = 270;
+  let DS = V.DS; const AI = V.AI;
   rr(24, y, W - 48, 520, 18, "rgba(0,0,0,0.45)", "rgba(242,201,76,0.35)");
   rr(44, y + 18, 8, 50, 4, "#f2c94c"); txt("注目穴馬", 66, y + 60, 44, "#f2c94c", { f: FD, w: "normal" });
   // 2026-10-25：自信度（5段階）のバッジを右上に（1頭版のとき）
@@ -8139,11 +8146,11 @@ async function showRaceImage(id){
   if (r0?.entries?.length && row0?.rv !== ROW_VER){ toast("最新の考え方で計算し直しています…"); try { await runSim(true, { id, runs: BATCH_RUNS }); } catch (e) {} }
   else if (r0?.entries?.length && !ST.sims?.[id]){ toast("計算しています…"); try { await runSim(true, { id, runs: BATCH_RUNS }); } catch (e) {} }   // 12/20：画像の印は「選択条件の結果」から作るので、計算が無ければ先に計算
   const r = DB.races[id]; const x = moFill(r, BATCH.rows[id] || BATCH.saved[r?.date]?.rows?.find(q => q.id === id)); if (!r || !x?.marks?.length){ toast("先にこのレースを計算してください"); return; }
-  toast("画像を作っています…"); const url = await raceImage(r, x);
+  toast("画像を作っています…"); const V = await raceView(r, x); const url = await raceImage(r, x, V);   // 12/20：画像と文章は同じ V から
   let m = $("#imgModal"); if (!m){ m = document.createElement("div"); m.id = "imgModal"; m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px"; document.body.appendChild(m); m.onclick = e => { if (e.target === m) m.remove(); }; }
   const fn = `${r.date}_${r.venue}${r.no}R.png`;
   m.innerHTML = `<div style="background:#111;padding:12px;border-radius:12px;max-height:100%;overflow:auto;text-align:center"><img src="${url}" style="max-width:min(480px,90vw);height:auto;display:block;margin:0 auto 10px"><a class="btn primary" href="${url}" download="${fn}">画像を保存</a> <button class="btn" id="imgCopy">画像をコピー</button> <button class="btn" id="imgClose">閉じる</button>
-    <div style="text-align:left;margin-top:10px"><div class="small" style="color:#ccc">X投稿用の文章（<span id="xtLen"></span>/140字）</div><textarea id="xtText" style="width:100%;min-height:150px;font-size:14px;margin-top:4px">${esc(raceXText(r, x))}</textarea><button class="btn" id="xtCopy">文章をコピー</button></div></div>`;
+    <div style="text-align:left;margin-top:10px"><div class="small" style="color:#ccc">X投稿用の文章（<span id="xtLen"></span>/140字）</div><textarea id="xtText" style="width:100%;min-height:150px;font-size:14px;margin-top:4px">${esc(raceXText(r, x, V))}</textarea><button class="btn" id="xtCopy">文章をコピー</button></div></div>`;
   { const xl = () => { const t = $("#xtText").value; $("#xtLen").textContent = Math.ceil([...t].reduce((a, c) => { const u = c.codePointAt(0); return a + (u <= 0x10FF || (u >= 0x2000 && u <= 0x200D) || (u >= 0x2010 && u <= 0x201F) || (u >= 0x2032 && u <= 0x2037) ? 1 : 2); }, 0) / 2); };
   xl(); $("#xtText").oninput = xl;
   $("#xtCopy").onclick = async () => { try { await navigator.clipboard.writeText($("#xtText").value); toast("文章をコピーしました"); } catch (e) { $("#xtText").select(); toast("文字を選んだので、コピーしてください"); } }; }   // 10/25：画像の画面のX投稿用の文章は復活（全レース予想タブのX投稿用の欄は削除のまま）
@@ -8151,20 +8158,25 @@ async function showRaceImage(id){
   $("#imgCopy").onclick = async () => { try { const blob = await (await fetch(url)).blob(); await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("画像をコピーしました（Xなどに貼り付けできます）"); } catch (e) { toast("コピーできませんでした。画像を右クリック（スマホは長押し）してコピーしてください"); } };
 }
 // X投稿用の文章（全角140字＝280の重み以内）。画像と同じ印・穴馬・買い目。検索されやすいよう「競馬場+R」「レース名」をハッシュタグにする
-function raceXText(r, x){
+function raceXText(r, x, V){
+  // 12/20：V（raceView の結果）があれば、画像と同じ印（選択条件の結果）・同じ注目穴馬（穴馬AIを含む）・同じ穴軸で書く
+  if (V) x = V.x; const XD = V ? V.d : x.dark, AIx = V?.AI || null;
   const L = t => [...t].reduce((a, c) => { const u = c.codePointAt(0); return a + (u <= 0x10FF || (u >= 0x2000 && u <= 0x200D) || (u >= 0x2010 && u <= 0x201F) || (u >= 0x2032 && u <= 0x2037) ? 1 : 2); }, 0);
   const nm = s0 => String(s0 || "").replace(/\s/g, "");
   const race = nm(r.name).replace(/[（(].*?[)）]/g, "");
   const head = `【${r.venue}${r.no}R ${race}】`;
   const mk = (x.marks || []).slice(0, 3).map((m, k) => `${"◎○▲"[k]}${m.num}${nm(m.name)}`);
-  const DS = darkSet(x);
+  const DS = V ? V.DS : darkSet(x);
   const tierTxt = h => { const t = darkTier(tierP(x, h), h?.pop); return t ? `【${t.stars}${t.label}】` : ""; };
   // 2026-10-25：画像と同じ馬を書く（画像は2頭のときだけ◎○▲の穴馬2頭、それ以外は注目穴馬）
-  const ana = (DS.length >= 2 || (DS.length && !x.dark)) ? `穴馬は${DS.map(h => `${h.num}${nm(h.name)}(${h.pop}人気)${tierTxt(h)}`).join("と")}` : x.dark ? `穴馬は${x.dark.num}${nm(x.dark.name)}(${x.dark.pop}人気)${tierTxt(x.dark)}` : "";
+  const anaAI = AIx ? `穴軸は${AIx.num}${nm(AIx.name)}(${AIx.pop}人気・AI評価${AIx.rankAll}位)${tierTxt(AIx)}→◎○▲へ` : "";
+  const anaOld = (DS.length >= 2 || (DS.length && !XD)) ? `穴馬は${DS.map(h => `${h.num}${nm(h.name)}(${h.pop}人気)${tierTxt(h)}`).join("と")}` : XD ? `穴馬は${XD.num}${nm(XD.name)}(${XD.pop}人気)${tierTxt(XD)}` : "";
+  const rest = AIx ? DS.filter(h => +h.num !== +AIx.num) : [];
+  const ana = AIx ? [anaAI, rest.length ? `穴馬は${rest.map(h => `${h.num}${nm(h.name)}(${h.pop}人気)${tierTxt(h)}`).join("と")}` : ""].filter(Boolean).join("\n") : anaOld;
   const buy = "";   // 買い目（★馬連）はX投稿文には入れない
   const tags = [`#${r.venue}${r.no}R`, race && race.length <= 12 ? `#${race}` : null, `#${r.venue}競馬`, "#競馬予想"].filter(Boolean);
   const m0 = x.marks?.[0], pc = v => v == null ? "" : (v * 100).toFixed(1) + "%";
-  const useDS = DS.length >= 2 || (DS.length && !x.dark), H0 = useDS ? DS[0] : x.dark;   // 2026-10-25：文章に出す穴馬と同じ馬の理由・数字を書く
+  const useDS = DS.length >= 2 || (DS.length && !XD), H0 = useDS ? DS[0] : XD;   // 2026-10-25：文章に出す穴馬と同じ馬の理由・数字を書く
   const w0 = (H0?.why || [])[0], p0 = tierP(x, H0), note = w0 && L(w0) <= 110 ? `${H0.num}番：${w0}` : m0 ? `本命の1着率${pc(m0.win)}${H0 && p0 != null ? `、穴の${H0.num}も3着内${pc(p0)}` : ""}` : "";
   const TR = (x.field >= 14 && x.subs5?.length ? x.subs5 : (x.subs || [])).slice(0, 5); const tri = TR.length ? `△${TR.map(m => m.num).join(".")}` : "";
   const build = (useBuy, nt, useNote) => [head, mk.join("\n"), tri, ana, useBuy ? buy : "", useNote ? note : "", tags.slice(0, nt).join(" ")].filter(Boolean).join("\n");
@@ -9947,7 +9959,7 @@ function darkText1018(ctx, f, maxLen = 110){
 // ===== 2025年の独立評価（research_prereg_2025.md の4仮説を、式も判定も変えずに1回だけ）=====
 //  ・使うモデルは凍結した学習済みモデル（2025年の記録を含まないことをサーバーで確認）。画面の予想に使うモデルは、終わったら元に戻す
 //  ・注目穴馬の選び方は pickDarkHorse と同じ手順（候補の並べ方をそのまま書き出すだけ。選定ルールは変えていない）
-const APP_BUILD = "20261220b";
+const APP_BUILD = "20261220c";
 // 10/31：PCのアプリが新しくなったら、画面を自動で読み込み直す（2分ごとに確認。一括計算などの処理中は待つ）
 // 11/1：スマホ（クラウド版）でも確認。新しい版を見つけたら、オフライン用の保存（サービスワーカーとキャッシュ）を消してから読み込み直す（古い画面が残り続けないように）。
 //  開いて5秒後に1回目を確認。画面の上（タイトルの横）に版を表示
