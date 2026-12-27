@@ -297,4 +297,4 @@
 2026-12-27 09:59:07 オッズ取得できず 阪神4R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
 2026-12-27 09:59:07 オッズ取得できず 阪神6R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
 2026-12-27 09:59:07 中山2R・中山3R・中山4R・中山5R・中山6R・中山7R・中山8R・中山9R・中山10R・中山11R・中山12R・阪神2R・阪神3R・阪神4R・阪神5R・阪神6R・阪神7R・阪神8R・阪神9R・阪神10R・阪神11R・阪神12R のオッズを更新しました（netkeiba・2026-12-27 09:55:23時点）
-2026-12-27 10:20:06 オッズを更新しました（24/24レース・Yahoo!競馬/netkeiba・2026-12-27 10:20時点）・結果確定2レース
+2026-12-27 10:24:02 オッズを更新しました（24/24レース・Yahoo!競馬/netkeiba・2026-12-27 10:23時点）・結果確定3レース
