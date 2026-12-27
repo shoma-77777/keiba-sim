@@ -1,8 +1,3 @@
-2026-12-12 21:46:33 中京7R 3歳以上1勝クラス 11頭・オッズnetkeiba
-2026-12-12 21:46:46 中京8R 3歳以上1勝クラス 18頭・オッズnetkeiba
-2026-12-12 21:47:00 中京9R 西尾特別 17頭・オッズnetkeiba
-2026-12-12 21:47:13 中京10R 犬山特別 15頭・オッズnetkeiba
-2026-12-12 21:47:24 中京11R 知立S 11頭・オッズnetkeiba
 2026-12-12 21:47:35 中京12R 3歳以上1勝クラス 15頭・オッズnetkeiba
 2026-12-12 21:49:22 25/492頭
 2026-12-12 21:51:08 50/492頭
@@ -298,3 +293,8 @@
 2026-12-27 09:42:17 オッズ取得できず 中山5R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
 2026-12-27 09:42:17 オッズ取得できず 阪神7R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
 2026-12-27 09:42:17 中山1R・中山2R・中山3R・中山4R・中山5R・中山6R・中山7R・中山8R・中山9R・中山10R・中山11R・中山12R・阪神2R・阪神3R・阪神4R・阪神5R・阪神6R・阪神7R・阪神8R・阪神9R・阪神10R・阪神11R・阪神12R のオッズを更新しました（netkeiba・2026-12-27 09:38:18時点）
+2026-12-27 09:55:33 同じ競馬場・芝ダの終わったレースの結果を1レース取り込みました（当日の偏りに使う）
+2026-12-27 09:59:07 オッズ取得できず 中山6R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-12-27 09:59:07 オッズ取得できず 阪神4R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-12-27 09:59:07 オッズ取得できず 阪神6R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-12-27 09:59:07 中山2R・中山3R・中山4R・中山5R・中山6R・中山7R・中山8R・中山9R・中山10R・中山11R・中山12R・阪神2R・阪神3R・阪神4R・阪神5R・阪神6R・阪神7R・阪神8R・阪神9R・阪神10R・阪神11R・阪神12R のオッズを更新しました（netkeiba・2026-12-27 09:55:23時点）
