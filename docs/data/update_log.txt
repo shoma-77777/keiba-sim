@@ -1,6 +1,3 @@
-2026-12-12 21:45:49 中京4R 2歳未勝利 17頭・オッズnetkeiba
-2026-12-12 21:46:01 中京5R 2歳新馬 8頭・オッズnetkeiba
-2026-12-12 21:46:18 中京6R 3歳以上1勝クラス 12頭・オッズnetkeiba
 2026-12-12 21:46:33 中京7R 3歳以上1勝クラス 11頭・オッズnetkeiba
 2026-12-12 21:46:46 中京8R 3歳以上1勝クラス 18頭・オッズnetkeiba
 2026-12-12 21:47:00 中京9R 西尾特別 17頭・オッズnetkeiba
@@ -298,3 +295,6 @@
 2026-12-27 08:32:09 オッズを更新しました（24/24レース・Yahoo!競馬/netkeiba・2026-12-27 08:32時点）
 2026-12-27 09:26:42 クッション値は取得できませんでした（平均値を使います）: 403 Client Error: Forbidden for url: https://www.jra.go.jp/keiba/baba/_data_cushion.html
 2026-12-27 09:30:03 オッズを更新しました（24/24レース・Yahoo!競馬/netkeiba・2026-12-27 09:29時点）
+2026-12-27 09:42:17 オッズ取得できず 中山5R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-12-27 09:42:17 オッズ取得できず 阪神7R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-12-27 09:42:17 中山1R・中山2R・中山3R・中山4R・中山5R・中山6R・中山7R・中山8R・中山9R・中山10R・中山11R・中山12R・阪神2R・阪神3R・阪神4R・阪神5R・阪神6R・阪神7R・阪神8R・阪神9R・阪神10R・阪神11R・阪神12R のオッズを更新しました（netkeiba・2026-12-27 09:38:18時点）
