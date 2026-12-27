@@ -1,3 +1,5 @@
+2026-12-12 22:08:07 350/492頭
+2026-12-12 22:09:19 375/492頭
 2026-12-12 22:10:53 400/492頭
 2026-12-12 22:12:03 425/492頭
 2026-12-12 22:13:15 450/492頭
@@ -295,6 +297,4 @@
 2026-12-27 14:06:08 オッズ取得できず 中山12R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
 2026-12-27 14:06:08 中山9R・中山10R・中山11R・中山12R・阪神10R・阪神11R・阪神12R のオッズを更新しました（netkeiba・2026-12-27 14:04:53時点）
 2026-12-27 14:21:14 オッズを更新しました（24/24レース・Yahoo!競馬/netkeiba・2026-12-27 14:21時点）・結果確定17レース
-2026-12-27 14:39:13 同じ競馬場・芝ダの終わったレースの結果を1レース取り込みました（当日の偏りに使う）
-2026-12-27 14:40:02 オッズ取得できず 中山12R: netkeiba: 想定外の応答: {"status":"limit","data":"","update_count":"5","reason":"user update limit"} / Yahoo!競馬: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
-2026-12-27 14:40:02 中山10R・中山11R・中山12R・阪神11R・阪神12R のオッズを更新しました（netkeiba・2026-12-27 14:39:03時点）
+2026-12-27 14:41:38 オッズを更新しました（24/24レース・Yahoo!競馬/netkeiba・2026-12-27 14:41時点）・結果確定18レース
